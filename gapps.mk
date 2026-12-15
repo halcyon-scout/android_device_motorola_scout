@@ -7,7 +7,9 @@
 # Dropped on purpose (install from Play if wanted): Velvet (Google app), SpeechServicesByGoogle,
 # talkback, Wellbeing, MarkupGoogle_v2, AndroidAutoStub, GoogleFeedback, PrebuiltExchange3Google.
 
-ifneq ($(wildcard vendor/gapps/arm64/Android.bp),)
+# Stop during product configuration if the required manifest project is incomplete.
+$(foreach bp,vendor/gapps/arm64/Android.bp vendor/gapps/common/Android.bp vendor/gapps/overlay/GmsOverlay/Android.bp,\
+    $(if $(wildcard $(bp)),,$(error Scout requires $(bp). Sync vendor/gapps from the Scout manifest)))
 
 PRODUCT_SOONG_NAMESPACES += \
     vendor/gapps/arm64 \
@@ -26,7 +28,9 @@ PRODUCT_PACKAGES += \
     libjni_latinimegoogle \
     com.google.android.dialer.support
 
-# Permissions, sysconfig, init and overlays the above need
+# Permissions, sysconfig, init and overlays the above need.
+# gms_fsverity_cert.der is installed under /product, but FontManager trusts only
+# config_fontManagerServiceCerts. ScoutGmsFontCertOverlay adds that one certificate.
 PRODUCT_PACKAGES += \
     allowed_apex_com.google.android.gmssystem.xml \
     com.google.android.dialer.support.xml \
@@ -35,6 +39,7 @@ PRODUCT_PACKAGES += \
     default-permissions-mtg.xml \
     gapps.rc \
     gms_fsverity_cert.der \
+    ScoutGmsFontCertOverlay \
     google-hiddenapi-package-allowlist.xml \
     google.xml \
     privapp-permissions-google-product.xml \
@@ -46,5 +51,3 @@ PRODUCT_PACKAGES += \
     GmsSettingsProviderOverlay \
     GmsSetupWizardOverlay \
     ScoutGoogleSetupWizardOverlay
-
-endif
