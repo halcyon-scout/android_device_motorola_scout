@@ -111,3 +111,28 @@ semantics. The file was not loaded on-device because that requires a reboot.
    transitions against the existing stock lux/nits arrays. Do not use a
    sustained max-brightness run; use a luminance meter for any claim about
    calibrated panel peak brightness.
+
+## CSOT NT37706 qualification build
+
+Use only on a confirmed CSOT device. Both panel drivers can be loaded. Check
+which driver has a bound DSI device under `/sys/bus/mipi-dsi/drivers/`.
+Export `SCOUT_CSOT_HDR=true` before product configuration and build vendor
+and vendor_boot together with the matching scout-kernel checkout. Unset it
+and rebuild both to return to the baseline. Use separate build outputs.
+
+This selects the CSOT module in `modules/csot_hdr/`, installs `csot_hdr.xml`
+as `display_port_0.xml` and requests a 1400 nit PQ target. Normal builds keep
+the existing module, XML and PQ defaults. On the test phone the persisted PQ
+target was 490 and `ro.vendor.pq.mtk_hdr10_panel_dtmo_support` was 0. A saved
+value can override the new default. Record both properties after boot and
+verify actual PQ behavior before attributing a difference to this setting.
+
+- Verify boot and recovery, then inspect SurfaceFlinger at 60, 90 and 120 Hz.
+  Expect advertised max, average and minimum of 1400, 1280 and 0.0005 nits.
+  These values are proposed metadata. Measure actual light output separately.
+- Test HDR10 below and above 10000 lux. The modifier ceiling is 0.9877808
+  below the boundary and 1.0 at and above it. Unknown lux also yields 1.0.
+  Check thermal and power limits, SDR white, highlight detail and transitions.
+- Compare SDR auto brightness, HBM time quota, low power mode, AOD and
+  fingerprint unlock with the baseline. Retain the original image pair for
+  recovery. Confirm the default build on other panel suppliers before release.

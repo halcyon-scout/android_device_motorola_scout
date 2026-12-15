@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<displayConfiguration>
+    <name>Motorola Edge 60 Fusion scout internal display</name>
+    <!--
+         This is the backlight-to-nits curve represented by the stock Moto
+         config_screenBrightnessNits/config_screenBrightnessBacklight arrays.
+         The values below are the normalized backlight values reported by
+         dumpsys display; system brightness is derived from this curve.
+    -->
+    <screenBrightnessMap>
+        <!-- The raw map must cover the configured minimum and maximum backlight. -->
+        <point><value>0.0</value><nits>2.0</nits></point>
+        <point><value>0.02362205</value><nits>3.0</nits></point>
+        <point><value>0.10236221</value><nits>10.0</nits></point>
+        <point><value>0.13385826</value><nits>16.0</nits></point>
+        <point><value>0.18897638</value><nits>32.0</nits></point>
+        <point><value>0.27165353</value><nits>64.0</nits></point>
+        <point><value>0.31102362</value><nits>82.0</nits></point>
+        <point><value>0.32283464</value><nits>90.0</nits></point>
+        <point><value>0.35039371</value><nits>105.0</nits></point>
+        <point><value>0.45275590</value><nits>192.0</nits></point>
+        <point><value>0.64173228</value><nits>412.0</nits></point>
+        <point><value>0.70078707</value><nits>500.0</nits></point>
+        <point><value>0.81889766</value><nits>700.0</nits></point>
+        <point><value>0.87007874</value><nits>800.0</nits></point>
+        <point><value>0.98818900</value><nits>1400.0</nits></point>
+        <point><value>1.0</value><nits>1850.0</nits></point>
+    </screenBrightnessMap>
+
+    <!--
+         Stock separates its 500 nit non-HBM range from extra brightness.
+         Gate that range at 10 klux, with the stock 30 minute / 24 hour quota.
+         At transitionPoint, the normalized backlight curve is 500 nits.
+    -->
+    <highBrightnessMode enabled="true">
+        <transitionPoint>0.70078707</transitionPoint>
+        <minimumLux>10000</minimumLux>
+        <timing>
+            <timeWindowSecs>86400</timeWindowSecs>
+            <timeMaxSecs>1800</timeMaxSecs>
+            <timeMinSecs>60</timeMinSecs>
+        </timing>
+        <allowInLowPowerMode>false</allowInLowPowerMode>
+    </highBrightnessMode>
+
+    <!--
+         HdrBrightnessModifier uses the next strictly greater lux boundary.
+         Cap below 10000 lux near the 1400 nit sample. The modifier defaults
+         to full scale for unknown lux or when no higher boundary exists.
+         Other framework and thermal limits still apply.
+    -->
+    <hdrBrightnessConfig>
+        <brightnessMap>
+            <point><first>10000.0</first><second>0.9877808</second></point>
+        </brightnessMap>
+        <brightnessIncreaseDebounceMillis>1000</brightnessIncreaseDebounceMillis>
+        <brightnessDecreaseDebounceMillis>1000</brightnessDecreaseDebounceMillis>
+        <screenBrightnessRampIncrease>0.7</screenBrightnessRampIncrease>
+        <screenBrightnessRampDecrease>0.7</screenBrightnessRampDecrease>
+        <allowInLowPowerMode>false</allowInLowPowerMode>
+        <sdrHdrRatioMap>
+            <point><first>10.0</first><second>3.3</second></point>
+            <point><first>20.017</first><second>2.5</second></point>
+            <point><first>30.34</first><second>2.6</second></point>
+            <point><first>50.369</first><second>3.1</second></point>
+            <point><first>90.237</first><second>3.655</second></point>
+            <point><first>120.889</first><second>4.098</second></point>
+            <point><first>150.106</first><second>4.435</second></point>
+            <point><first>200.54</first><second>5.0</second></point>
+            <point><first>250.975</first><second>4.4</second></point>
+            <point><first>300.192</first><second>4.0</second></point>
+            <point><first>400.278</first><second>3.25</second></point>
+            <point><first>500.0</first><second>2.78</second></point>
+            <point><first>600.0</first><second>3.0</second></point>
+            <point><first>800.0</first><second>3.0</second></point>
+        </sdrHdrRatioMap>
+    </hdrBrightnessConfig>
+
+    <!-- Retain the current framework brightness ramp behavior. -->
+    <screenBrightnessRampFastDecrease>0.70472443</screenBrightnessRampFastDecrease>
+    <screenBrightnessRampFastIncrease>0.70472443</screenBrightnessRampFastIncrease>
+    <screenBrightnessRampSlowDecrease>0.23228346</screenBrightnessRampSlowDecrease>
+    <screenBrightnessRampSlowIncrease>0.23228346</screenBrightnessRampSlowIncrease>
+</displayConfiguration>

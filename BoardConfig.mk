@@ -62,6 +62,18 @@ BOARD_PREBUILT_DTBOIMAGE := $(SCOUT_KERNEL_PATH)/dtbo.img
 # Kernel modules
 # First-stage (vendor_boot ramdisk) modules + load order from stock vendor_boot
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES := $(wildcard $(SCOUT_KERNEL_PATH)/modules/vendor_ramdisk/*.ko)
+# Pair the CSOT qualification module with the HDR policy in device.mk.
+ifeq ($(SCOUT_CSOT_HDR),true)
+scout_csot_module := dsi-panel-mot-csot-nt37706-667-1220x2712-dphy-vdo-120hz.ko
+scout_csot_hdr := $(SCOUT_KERNEL_PATH)/modules/csot_hdr/$(scout_csot_module)
+ifeq ($(wildcard $(scout_csot_hdr)),)
+$(error SCOUT_CSOT_HDR requires the matching scout-kernel HDR module)
+endif
+BOARD_VENDOR_RAMDISK_KERNEL_MODULES := $(patsubst $(SCOUT_KERNEL_PATH)/modules/vendor_ramdisk/$(scout_csot_module),$(scout_csot_hdr),$(BOARD_VENDOR_RAMDISK_KERNEL_MODULES))
+ifeq ($(filter $(scout_csot_hdr),$(BOARD_VENDOR_RAMDISK_KERNEL_MODULES)),)
+$(error Missing CSOT module in the default vendor ramdisk)
+endif
+endif
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES_LOAD := $(strip $(shell cat $(DEVICE_PATH)/modules.load.vendor_ramdisk))
 BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD := $(strip $(shell cat $(DEVICE_PATH)/modules.load.vendor_ramdisk_recovery))
 

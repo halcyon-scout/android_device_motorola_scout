@@ -94,9 +94,3 @@ vendor.debug.camera.dc.preview.enable=0
 # Display: stock default colour mode is the Motorola/MediaTek calibrated vendor
 # mode 300 (PQ engine on the native panel gamut), as in stock vendor/build.prop.
 persist.sys.sf.native_mode=300
-
-# HDR10 dynamic tone mapping. No file in this tree sets the panel nit target, so
-# the runtime default is 490 nits and highlights are compressed. 1400 nits is
-# the panel's rated full-screen peak. A persist value already stored under
-# /data/property is not replaced by this default.
-persist.vendor.sys.pq.mdp.vp.hdr10.panel.dtmo.panelnits.max=1400
