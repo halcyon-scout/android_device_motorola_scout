@@ -45,9 +45,9 @@ genfscon sysfs /devices/platform/smart_battery/wakeup u:object_r:sysfs_wakeup:s0
 # sysfs_wakeup, which system_suspend may read. Parent-backed sources keep the
 # device path, so the stock mt6878 DTB wakeup-source nodes that are not covered
 # above are labeled here. i2c bus numbers match the aliases already in this file.
-# usb0@11201000, mt6375@34, rt5133@18, and pmic@4 mt6363keys/power.
+# Shared MediaTek policy already covers mt6375@34 (i2c-5/5-0034).
+# usb0@11201000, rt5133@18, and pmic@4 mt6363keys/power.
 genfscon sysfs /devices/platform/soc/11201000.usb0/wakeup u:object_r:sysfs_wakeup:s0
-genfscon sysfs /devices/platform/soc/11280000.i2c/i2c-5/5-0034/wakeup u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/soc/11280000.i2c/i2c-5/5-0018/wakeup u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/soc/1cc04000.spmi/spmi-0/0-04/mt6363keys/wakeup u:object_r:sysfs_wakeup:s0
 genfscon proc /sys/vm/dirty_background_bytes u:object_r:proc_dirty:s0
