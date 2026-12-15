@@ -56,3 +56,11 @@ sys.audio.dap_prediction_ms=60
 # which is already perceptual (3 nits at 7/255, 105 at 90, 1850 at 255). AOSP's HLG slider curve on
 # top of it put the bottom half of the slider between ~3 and ~10 nits. Map the slider linearly.
 sys.brightness.disable_gamma_conversion=true
+
+# Silence MediaTek PQ and regional-sharpness traces. These tags go through liblog
+# (__android_log_print); persist.vendor.sys.pq.loggable does not gate them.
+# Non-persist so the image wins on every boot. S also drops the PQ lines logged at ERROR.
+# REG_SHP_EN is the gate checked before the REG_SHP prints.
+log.tag.PQ=S
+log.tag.REG_SHP=S
+log.tag.REG_SHP_EN=S

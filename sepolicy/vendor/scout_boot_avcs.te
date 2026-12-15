@@ -14,8 +14,13 @@ allowxperm motpsd hf_manager_device:chr_file ioctl { 0x6101 0x6108 };
 
 # Keep fingerprint calibration and bookkeeping under their own labels.
 set_prop(hal_fingerprint_default, vendor_mot_fingerprint_prop)
-allow hal_fingerprint_default { mnt_vendor_file persist_data_file persist_fps_file }:dir search;
-allow hal_fingerprint_default persist_fps_file:file r_file_perms;
+# /mnt/vendor/persist/fps and /mnt/vendor/persist/goodix are persist_fps_file.
+# Init creates those directories; the Goodix HAL creates and updates files inside.
+allow hal_fingerprint_default { mnt_vendor_file persist_data_file }:dir search;
+allow hal_fingerprint_default persist_fps_file:dir create_dir_perms;
+allow hal_fingerprint_default persist_fps_file:file create_file_perms;
+type_transition hal_fingerprint_default persist_fps_file:dir persist_fps_file;
+type_transition hal_fingerprint_default persist_fps_file:file persist_fps_file;
 allow hal_fingerprint_default scout_fps_data_file:dir rw_dir_perms;
 allow hal_fingerprint_default scout_fps_data_file:file create_file_perms;
 allowxperm hal_fingerprint_default fingerprint_device:chr_file ioctl { 0x6700 0x6702-0x6704 };
