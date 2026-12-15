@@ -107,10 +107,18 @@ $(call soong_config_set_bool,lineage_health,charging_control_supports_bypass,fal
 $(call soong_config_set,lineage_health,charging_control_limit_start_path,/sys/module/qpnp_adaptive_charge/parameters/lower_limit)
 $(call soong_config_set,lineage_health,charging_control_limit_stop_path,/sys/module/qpnp_adaptive_charge/parameters/upper_limit)
 
+# The installed name must match the physical display port in both builds.
+ifeq ($(SCOUT_CSOT_HDR),true)
+scout_display_config := csot_hdr.xml
+PRODUCT_VENDOR_PROPERTIES += persist.vendor.sys.pq.mdp.vp.hdr10.panel.dtmo.panelnits.max=1400
+else
+scout_display_config := display_port_0.xml
+endif
+
 # Init
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/configs/compat_framework_overrides.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/appcompat/compat_framework_overrides.xml \
-    $(DEVICE_PATH)/configs/displayconfig/display_port_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/display_port_0.xml
+    $(DEVICE_PATH)/configs/displayconfig/$(scout_display_config):$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/display_port_0.xml
 
 # Touchscreen
 PRODUCT_COPY_FILES += \
