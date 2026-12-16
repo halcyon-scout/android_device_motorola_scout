@@ -6,6 +6,8 @@
 
 DEVICE_PATH := device/motorola/scout
 
+include $(DEVICE_PATH)/morphy/product.mk
+
 # Enforce generic ramdisk allow list
 $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
 
