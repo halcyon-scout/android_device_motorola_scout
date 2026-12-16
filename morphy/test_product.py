@@ -7,9 +7,9 @@ import unittest
 
 
 class ProductTest(unittest.TestCase):
-    def evaluate(self, *, flag=None, variant="userdebug", host=False, fixture=False, taku=False):
+    def evaluate(self, *, flag=None, variant="userdebug", host=False, renderer=True, fixture=False, taku=False):
         with tempfile.TemporaryDirectory() as tmp:
-            for folder, present in (("host", host), ("fixture", fixture)):
+            for folder, present in (("host", host), ("renderer", renderer), ("fixture", fixture)):
                 if present:
                     bp = Path(tmp, "packages/apps/MorphyHost", folder, "Android.bp")
                     bp.parent.mkdir(parents=True)
@@ -37,7 +37,7 @@ class ProductTest(unittest.TestCase):
                 self.assertEqual(r.stdout.strip(), "MorphyHost|" + ("MorphyDisplayFixture" if fixture else ""))
 
     def test_refuses_invalid_products(self):
-        for opts, error in [({}, "Missing"), (dict(host=True, variant="user"), "userdebug"),
+        for opts, error in [({}, "Missing"), (dict(host=True, renderer=False), "renderer"), (dict(host=True, variant="user"), "userdebug"),
                             (dict(host=True, taku=True), "regular Scout")]:
             r = self.evaluate(flag="true", **opts)
             self.assertNotEqual(r.returncode, 0)

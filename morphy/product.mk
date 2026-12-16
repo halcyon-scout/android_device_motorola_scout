@@ -11,6 +11,9 @@ endif
 ifeq ($(wildcard packages/apps/MorphyHost/host/Android.bp),)
 $(error Missing packages/apps/MorphyHost/host/Android.bp)
 endif
+ifeq ($(wildcard packages/apps/MorphyHost/renderer/Android.bp),)
+$(error Missing packages/apps/MorphyHost/renderer/Android.bp)
+endif
 PRODUCT_PACKAGES += MorphyHost
 ifneq ($(wildcard packages/apps/MorphyHost/fixture/Android.bp),)
 PRODUCT_PACKAGES_DEBUG += MorphyDisplayFixture
