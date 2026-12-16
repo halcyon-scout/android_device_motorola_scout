@@ -6,8 +6,6 @@
 # (TakuOS1.4.4-$(BUILD_NUMBER)). A second assignment fails the build.
 
 # Updater.getServerURL() uses this property when it is non-empty. An empty
-# value falls through to R.string.updater_server_url (the Lineage CDN, or
-# https://worker.taku.ai/... if Taku's updater branding replaces that string).
-# This address is not a feed. Nothing listens. It is not scout.json and not
-# worker.taku.ai.
+# value falls through to R.string.updater_server_url. This address is not a
+# feed. Nothing listens. It is not the Scout OTA JSON and not the Taku canary.
 lineage.updater.uri=http://127.0.0.1:9/scout-taku-no-ota

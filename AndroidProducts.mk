@@ -8,14 +8,14 @@ PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/lineage_scout.mk \
     $(LOCAL_DIR)/lineage_scout_taku.mk
 
-# breakfast scout user -> lineage_scout-user. The Taku lunch target is
-# lineage_scout_taku-userdebug (release-qualified form, when the tree requires
-# one, uses the same release token as lineage_scout).
+# vendor/lineage/vars/aosp_target_release is cp2a. breakfast inserts it:
+# breakfast scout userdebug -> lineage_scout-cp2a-userdebug
+# breakfast scout_taku userdebug -> lineage_scout_taku-cp2a-userdebug
 COMMON_LUNCH_CHOICES := \
-    lineage_scout-user \
-    lineage_scout-userdebug \
-    lineage_scout-eng \
-    lineage_scout_taku-user \
-    lineage_scout_taku-userdebug \
-    lineage_scout_taku-eng
+    lineage_scout-cp2a-user \
+    lineage_scout-cp2a-userdebug \
+    lineage_scout-cp2a-eng \
+    lineage_scout_taku-cp2a-user \
+    lineage_scout_taku-cp2a-userdebug \
+    lineage_scout_taku-cp2a-eng
 

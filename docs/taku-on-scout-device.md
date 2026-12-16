@@ -4,9 +4,10 @@ Isolated product on the Scout tree. `lineage_scout` does not inherit this makefi
 does not install these overlays, and does not compile `sepolicy/taku`.
 
 Hub `docs/taku-on-scout.md` on `android_scout_lineage_bringup` branch
-`taku-on-scout` was not published when this branch was cut. Names follow the
-swarm contract: product `lineage_scout_taku`, flag `SCOUT_TAKU`, lunch
-`lineage_scout_taku-userdebug`.
+`taku-on-scout` names the product `lineage_scout_taku`, the flag `SCOUT_TAKU`,
+and the lunch `lineage_scout_taku-cp2a-userdebug` (`aosp_target_release=cp2a`,
+the same token as `lineage_scout-cp2a-userdebug`). `ro.taku.product.version`
+stays Core's single `1.4.4`.
 
 ## What a host build must prove
 
@@ -15,9 +16,8 @@ This tree cannot run `m` here. A real build has to show all of the following.
 1. `breakfast scout user` or `lunch lineage_scout-user` still configures
    `lineage_scout`. `SCOUT_TAKU` is unset. `product.prop` is the product
    partition prop file. `sepolicy/taku` is not in `SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS`.
-2. `lunch lineage_scout_taku-userdebug` configures `lineage_scout_taku`.
-   If this tree's lunch requires a release token, use the same token as
-   `lineage_scout` (`lineage_scout_taku-<release>-userdebug`).
+2. `lunch lineage_scout_taku-cp2a-userdebug` configures `lineage_scout_taku`.
+   `breakfast scout_taku userdebug` expands to that same string.
 3. Product config for the Taku lunch has `TAKU_INCLUDE_GOOGLE_APPS=false`,
    `TAKU_RELEASE_HARDENED=true`, `SCOUT_TAKU=true`, `TAKU_NATIVE_ABI=arm64`.
 4. `vendor/taku/image/devices/tokay/product.mk` is not inherited.
@@ -28,11 +28,12 @@ This tree cannot run `m` here. A real build has to show all of the following.
    `ro.lineage.version` and `ro.lineage.display.version` contain `-taku` and
    appear once. `ro.build.fingerprint` is
    `motorola/scout_g_sys/scout:17/A171VCH.41-15-taku/ef707c-3e9297:user/release-keys`.
-   `ro.product.device` stays `scout`. System_ext has one each of
-   `ro.scout.taku=true`, `ro.taku.home.package=org.agentos.agent`,
-   `ro.taku.product.version=1.4.4-scout`, and `ro.taku.image.target=scout`.
-   `lineage_scout` has none of those four. `PRODUCT_PACKAGE_OVERLAYS` for the
-   Taku lunch includes `packages/apps/Launcher3/scout-taku/overlay` and
+   `ro.product.device` stays `scout`. System_ext has one `ro.scout.taku=true`,
+   one `ro.taku.home.package=org.agentos.agent` (from Core), one
+   `ro.taku.product.version=1.4.4` (from Core's product-branding.mk, not a
+   second assignment), and one `ro.taku.image.target=scout`. `lineage_scout`
+   has none of those. `PRODUCT_PACKAGE_OVERLAYS` for the Taku lunch includes
+   `packages/apps/Launcher3/scout-taku/overlay` and
    `packages/apps/Settings/scout-taku/overlay`. The Scout lunch does not.
 6. Sepolicy compiles with `sepolicy/taku/private` and without
    `vendor/taku/image/sepolicy` or `vendor/taku/image/home/sepolicy`.
@@ -96,11 +97,9 @@ Use the matching firmware `A171VCH.41-15` on both slots, the same as Scout.
 - Replacing `PRODUCT_BUILD_PROP_OVERRIDES` drops any key `lineage_scout.mk`
   gains later. Today that file only sets the four keys restated here.
 - The distinct fingerprint will not match Play's stock Motorola certificate.
-  Device name and product stay `scout` / `scout_g_sys`.
-- Taku's Updater `TakuBrand` only accepts a numeric `ro.taku.product.version`
-  (`1.4.4` or `1.4`). `1.4.4-scout` is what this product sets. The Updater card
-  then falls back to its built-in `1.4.4`. Launcher and Settings still see the
-  property.
+  Device name and product stay `scout` / `scout_g_sys`. The build is told
+  apart by that fingerprint and the `-taku` Lineage suffix. `ro.taku.product.version`
+  stays `1.4.4`.
 - `userfaultfd_use` expands to a small neverallow per domain. That comes from
   the platform macro. This policy does not add neverallows of its own beyond
   the Taku secret, vault, and worker boundaries copied from 1e7d2b26.
