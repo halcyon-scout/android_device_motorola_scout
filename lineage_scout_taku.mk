@@ -57,9 +57,26 @@ PRODUCT_PACKAGES += \
     FrameworksResScoutTaku \
     SystemUIResScoutTaku
 
-# Core does not set a device target. GSI uses gsi, the emulator uses emulator.
-PRODUCT_SYSTEM_EXT_PROPERTIES += ro.taku.image.target=scout
-PRODUCT_SYSTEM_EXT_PROPERTIES += ro.scout.taku=true
+# Lane 3 (Launcher3 and Settings) reads these. Core sets the home package and
+# ro.taku.product.version=1.4.4. Hub docs/taku-on-scout.md was not on
+# taku-on-scout, so the Scout version is 1.4.4-scout. Filter first so the
+# product partition is not given two values.
+PRODUCT_SYSTEM_EXT_PROPERTIES := $(filter-out \
+    ro.taku.product.version=% \
+    ro.taku.home.package=% \
+    ro.scout.taku=% \
+    ro.taku.image.target=%,$(PRODUCT_SYSTEM_EXT_PROPERTIES))
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
+    ro.scout.taku=true \
+    ro.taku.home.package=org.agentos.agent \
+    ro.taku.product.version=1.4.4-scout \
+    ro.taku.image.target=scout
+
+# Compile-time overlays. lineage_scout does not inherit this makefile, so it
+# does not apply them. Paths are relative to the Android tree.
+PRODUCT_PACKAGE_OVERLAYS += \
+    packages/apps/Launcher3/scout-taku/overlay \
+    packages/apps/Settings/scout-taku/overlay
 
 # HDR stays opt-in. Do not set SCOUT_CSOT_HDR here. Export it in the build
 # environment, the same way lineage_scout does. The 90 Hz default is pinned in

@@ -5,6 +5,9 @@
 # (vendor/taku/image/product-branding.mk) sets it on this same partition
 # (TakuOS1.4.4-$(BUILD_NUMBER)). A second assignment fails the build.
 
-# No Scout OTA feed and no Pixel Taku canary feed. The product partition
-# wins over a system_ext default. Nothing listens on this address.
+# Updater.getServerURL() uses this property when it is non-empty. An empty
+# value falls through to R.string.updater_server_url (the Lineage CDN, or
+# https://worker.taku.ai/... if Taku's updater branding replaces that string).
+# This address is not a feed. Nothing listens. It is not scout.json and not
+# worker.taku.ai.
 lineage.updater.uri=http://127.0.0.1:9/scout-taku-no-ota

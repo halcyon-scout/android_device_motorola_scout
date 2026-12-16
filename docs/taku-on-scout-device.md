@@ -20,14 +20,20 @@ This tree cannot run `m` here. A real build has to show all of the following.
    `lineage_scout` (`lineage_scout_taku-<release>-userdebug`).
 3. Product config for the Taku lunch has `TAKU_INCLUDE_GOOGLE_APPS=false`,
    `TAKU_RELEASE_HARDENED=true`, `SCOUT_TAKU=true`, `TAKU_NATIVE_ABI=arm64`.
-4. `vendor/taku/image/devices/tokay/product.mk` is not inherited. The Pixel
-   canary updater URI is absent. `lineage.updater.uri` on the product partition
-   is `http://127.0.0.1:9/scout-taku-no-ota` and appears once.
+4. `vendor/taku/image/devices/tokay/product.mk` is not inherited.
+   `lineage.updater.uri` is `http://127.0.0.1:9/scout-taku-no-ota` once, on the
+   product partition. It is not `worker.taku.ai` and not `scout.json`. An empty
+   property would make Updater use `R.string.updater_server_url`.
 5. `ro.build.display.id` appears once, from Taku Core (`TakuOS1.4.4-$(BUILD_NUMBER)`).
    `ro.lineage.version` and `ro.lineage.display.version` contain `-taku` and
    appear once. `ro.build.fingerprint` is
    `motorola/scout_g_sys/scout:17/A171VCH.41-15-taku/ef707c-3e9297:user/release-keys`.
-   `ro.product.device` stays `scout`. `ro.taku.image.target` is `scout`.
+   `ro.product.device` stays `scout`. System_ext has one each of
+   `ro.scout.taku=true`, `ro.taku.home.package=org.agentos.agent`,
+   `ro.taku.product.version=1.4.4-scout`, and `ro.taku.image.target=scout`.
+   `lineage_scout` has none of those four. `PRODUCT_PACKAGE_OVERLAYS` for the
+   Taku lunch includes `packages/apps/Launcher3/scout-taku/overlay` and
+   `packages/apps/Settings/scout-taku/overlay`. The Scout lunch does not.
 6. Sepolicy compiles with `sepolicy/taku/private` and without
    `vendor/taku/image/sepolicy` or `vendor/taku/image/home/sepolicy`.
    `sepolicy/vendor` is unchanged. No `mtk_hal_composer_ext_service` or
@@ -91,6 +97,10 @@ Use the matching firmware `A171VCH.41-15` on both slots, the same as Scout.
   gains later. Today that file only sets the four keys restated here.
 - The distinct fingerprint will not match Play's stock Motorola certificate.
   Device name and product stay `scout` / `scout_g_sys`.
+- Taku's Updater `TakuBrand` only accepts a numeric `ro.taku.product.version`
+  (`1.4.4` or `1.4`). `1.4.4-scout` is what this product sets. The Updater card
+  then falls back to its built-in `1.4.4`. Launcher and Settings still see the
+  property.
 - `userfaultfd_use` expands to a small neverallow per domain. That comes from
   the platform macro. This policy does not add neverallows of its own beyond
   the Taku secret, vault, and worker boundaries copied from 1e7d2b26.
