@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- NT37706 AOD window is rows 0-1415. Same sweep as SystemUIResScout. -->
+    <dimen name="aod_burn_in_sweep_top">101px</dimen>
+    <dimen name="aod_burn_in_sweep_bottom">1290px</dimen>
+    <dimen name="aod_burn_in_sweep_step">4px</dimen>
+    <dimen name="aod_burn_in_sweep_x">4px</dimen>
+    <dimen name="aod_indication_bottom">1360px</dimen>
+</resources>

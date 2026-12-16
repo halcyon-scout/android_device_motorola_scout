@@ -1,0 +1,10 @@
+# Adapted from Taku-OS image/sepolicy at 1e7d2b26 (Apache-2.0).
+# Compiled into system_ext for lineage_scout_taku only. Scout's vendor is
+# Android 14 / board API 34: do not move these rules into sepolicy/vendor.
+
+# Taku netguard flag (system-internal) and the home role property (public so the
+# framework role controller can read it). Merged from image/sepolicy and
+# image/home/sepolicy at Taku-OS 1e7d2b26.
+system_internal_prop(taku_netguard_prop)
+system_public_prop(taku_home_prop)
+get_prop(domain, taku_home_prop)

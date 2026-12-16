@@ -1,0 +1,25 @@
+# Adapted from Taku-OS image/sepolicy at 1e7d2b26 (Apache-2.0).
+# Compiled into system_ext for lineage_scout_taku only. Scout's vendor is
+# Android 14 / board API 34: do not move these rules into sepolicy/vendor.
+
+# MediaTek boundary for the domains declared next to this file.
+#
+# mtk_hal_composer_ext_service and mtk_hal_pq_service (device/mediatek/
+# sepolicy_vndr base/vendor/service.te at 7768689a) are protected vendor HAL
+# services. SurfaceFlinger is their client. Granting find from taku_display,
+# taku_ui_inspect, taku_broker, or taku_agent_worker is a system_ext rule
+# against a protected vendor service and is not added here.
+#
+# passthrough_hal_client_domain() is not used. On a full Treble device it
+# allows the domain to open vendor_file, and platform policy neverallows
+# coredomain (other than appdomain) from doing that. Scout's gralloc mapper
+# is HIDL 4.0 passthrough; these coredomains stay on the binder graphics
+# allocator and dmabuf_system_heap_device already allowed in taku_display.te
+# and taku_ui_inspect.te.
+#
+# Virtual-display copies use the existing vendor prop
+# ro.surface_flinger.force_hwc_copy_for_virtual_displays. That prop is not
+# restated on the product partition, so the vendor value is the one that ships.
+#
+# Pixel camera effect policy (system/camera-pipeline/pixel/policy) is not
+# installed. TAKU_RELEASE_HARDENED is true, and Scout keeps Moto Camera.

@@ -1,0 +1,10 @@
+# Product-partition properties for lineage_scout_taku only.
+# lineage_scout keeps device/motorola/scout/product.prop.
+#
+# ro.build.display.id is intentionally absent. Taku Core
+# (vendor/taku/image/product-branding.mk) sets it on this same partition
+# (TakuOS1.4.4-$(BUILD_NUMBER)). A second assignment fails the build.
+
+# No Scout OTA feed and no Pixel Taku canary feed. The product partition
+# wins over a system_ext default. Nothing listens on this address.
+lineage.updater.uri=http://127.0.0.1:9/scout-taku-no-ota
