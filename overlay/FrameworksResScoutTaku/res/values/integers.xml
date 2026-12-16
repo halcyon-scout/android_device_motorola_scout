@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- TakuGestureOverlay sets this to 5 (assistant). Scout leaves the framework
+         default, global actions. Chop-chop torch stays MotoActions. Assistant
+         entry on this product is the nav-handle double tap, not the power key. -->
+    <integer name="config_longPressOnPowerBehavior">1</integer>
+    <!-- Scout panel default. Peak stays 90 Hz; 0 keeps the peak as the user default
+         and still allows the 60/120 modes from the display config. -->
+    <integer name="config_defaultPeakRefreshRate">90</integer>
+    <integer name="config_defaultRefreshRate">0</integer>
+    <integer name="config_defaultRefreshRateInZone">90</integer>
+</resources>

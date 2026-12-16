@@ -1,0 +1,5 @@
+# Adapted from Taku-OS image/sepolicy at 1e7d2b26 (Apache-2.0).
+# Compiled into system_ext for lineage_scout_taku only. Scout's vendor is
+# Android 14 / board API 34: do not move these rules into sepolicy/vendor.
+
+allow platform_app_all taku_broker:unix_stream_socket connectto;

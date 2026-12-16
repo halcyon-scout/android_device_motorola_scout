@@ -206,7 +206,15 @@ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor_stock.prop
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
+# lineage_scout_taku must not inherit product.prop: that file sets
+# lineage.updater.uri and ro.build.display.id, and a second value on the
+# product partition fails post_process_props.py. TARGET_PRODUCT is set before
+# BoardConfig; SCOUT_TAKU is not exported out of the product makefile.
+ifeq ($(TARGET_PRODUCT),lineage_scout_taku)
+TARGET_PRODUCT_PROP += $(DEVICE_PATH)/taku/product.prop
+else
 TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
+endif
 
 # SELinux (MediaTek vendor policy shared with other Lineage MTK devices)
 include device/mediatek/sepolicy_vndr/SEPolicy.mk
