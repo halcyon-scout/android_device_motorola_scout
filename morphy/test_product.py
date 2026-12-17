@@ -7,13 +7,18 @@ import unittest
 
 
 class ProductTest(unittest.TestCase):
-    def evaluate(self, *, flag=None, variant="userdebug", host=False, renderer=True, fixture=False, taku=False):
+    def evaluate(self, *, flag=None, variant="userdebug", host=False, renderer=True, fixture=False, taku=False, pair=None):
         with tempfile.TemporaryDirectory() as tmp:
             for folder, present in (("host", host), ("renderer", renderer), ("fixture", fixture)):
                 if present:
                     bp = Path(tmp, "packages/apps/MorphyHost", folder, "Android.bp")
                     bp.parent.mkdir(parents=True)
                     bp.touch()
+            if pair is not None:
+                directory = Path(tmp, "packages/apps/MorphyHost/pair")
+                directory.mkdir(parents=True)
+                for file in ["Android.bp", *pair]:
+                    (directory / file).touch()
             rule = Path(__file__).with_name("product.mk").resolve()
             args = ["make", "-sf", "-", "TARGET_BUILD_VARIANT=" + variant,
                     "SCOUT_TAKU=" + str(taku).lower()]
@@ -35,6 +40,12 @@ class ProductTest(unittest.TestCase):
                 r = self.evaluate(flag="true", variant=variant, host=True, fixture=fixture)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout.strip(), "MorphyHost|" + ("MorphyDisplayFixture" if fixture else ""))
+
+    def test_pair(self):
+        result = self.evaluate(flag="true", host=True, pair=["Morphy.apk", "MorphyHost.apk"])
+        self.assertEqual(result.stdout.strip(), "MorphyPilotClient MorphyPilotHost|")
+        self.assertIn("Incomplete", self.evaluate(flag="true", host=True, pair=["Morphy.apk"]).stderr)
+        self.assertIn("userdebug", self.evaluate(flag="true", variant="user", host=True, pair=[]).stderr)
 
     def test_refuses_invalid_products(self):
         for opts, error in [({}, "Missing"), (dict(host=True, renderer=False), "renderer"), (dict(host=True, variant="user"), "userdebug"),

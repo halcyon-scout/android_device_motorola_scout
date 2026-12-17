@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Set before lunch. The pilot uses the separately installed Morphy client.
+# Set before lunch. An optional matched APK pair supports app updates without rebuilding the ROM.
 SCOUT_MORPHY ?= false
 ifeq ($(SCOUT_MORPHY),true)
 ifeq ($(filter eng userdebug,$(TARGET_BUILD_VARIANT)),)
@@ -14,7 +14,15 @@ endif
 ifeq ($(wildcard packages/apps/MorphyHost/renderer/Android.bp),)
 $(error Missing packages/apps/MorphyHost/renderer/Android.bp)
 endif
+MORPHY_PAIR_PATH := packages/apps/MorphyHost/pair
+ifneq ($(wildcard $(MORPHY_PAIR_PATH)/Android.bp),)
+ifneq ($(words $(wildcard $(MORPHY_PAIR_PATH)/Morphy.apk $(MORPHY_PAIR_PATH)/MorphyHost.apk)),2)
+$(error Incomplete Morphy pilot pair)
+endif
+PRODUCT_PACKAGES += MorphyPilotClient MorphyPilotHost
+else
 PRODUCT_PACKAGES += MorphyHost
+endif
 ifneq ($(wildcard packages/apps/MorphyHost/fixture/Android.bp),)
 PRODUCT_PACKAGES_DEBUG += MorphyDisplayFixture
 endif
