@@ -5,6 +5,7 @@
 #
 
 DEVICE_PATH := device/motorola/scout
+include $(DEVICE_PATH)/halcyon/features.mk
 
 # Enforce generic ramdisk allow list
 $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
@@ -77,10 +78,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.drm-service.clearkey
 
-# LiveDisplay probes declared HALs during system_server boot. Require the
-# non-waiting Anti-flicker lookup before shipping the vendor declaration.
-ifeq ($(shell grep -Fq 'return ServiceManager.checkService(IAntiFlicker.DESCRIPTOR + "/default");' lineage-sdk/sdk/src/java/lineageos/hardware/LineageHardwareManager.java && echo yes),)
-$(error Apply $(DEVICE_PATH)/patches/lineage-sdk/0001-LiveDisplay-harden-Anti-flicker-boot-and-wake.patch to lineage-sdk before building scout)
+# Halcyon hosts the Lineage hardware client in frameworks/base. Do not
+# advertise the panel HAL until the nonblocking lookup is in place.
+scout_hw_manager := frameworks/base/core/java/com/android/internal/lineage/hardware/LineageHardwareManager.java
+ifeq ($(shell grep -Fq 'return ServiceManager.checkService(IAntiFlicker.DESCRIPTOR + "/default");' $(scout_hw_manager) && echo yes),)
+$(error Prepare the Scout platform patches with python3 $(DEVICE_PATH)/halcyon/prepare.py --apply)
 endif
 
 PRODUCT_PACKAGES += \
@@ -174,7 +176,8 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(call find-copy-subdir-files,*,$(DEVICE_PATH)/sku/permissions,$(TARGET_COPY_OUT_ODM)/etc/permissions)
 
-# Overlays (MediaTek system-side resources)
+# Enable the telephony overlays when the MediaTek product is evaluated.
+ENABLE_VENDOR_RIL_SERVICE := true
 $(call inherit-product, hardware/mediatek/overlay/mssi.mk)
 
 # Properties
@@ -182,7 +185,6 @@ include hardware/mediatek/configs/properties/vendor_logtag.mk
 
 # Radio / IMS (MediaTek telephony frameworks)
 $(call inherit-product, hardware/mediatek/frameworks/mediatek-frameworks.mk)
-ENABLE_VENDOR_RIL_SERVICE := true
 
 # Sensors (AOSP multihal; stock sensors.mt6878 / sensors.moto sub-HALs)
 PRODUCT_PACKAGES += \
@@ -280,7 +282,6 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     MotoActions
 
-# Inherit the proprietary files
 # Dolby Atmos DAX3
 PRODUCT_PACKAGES += \
     moto-checkin-compat
@@ -298,9 +299,6 @@ PRODUCT_COPY_FILES += \
 # Moto Camera 5 and its postprocessing engine
 include $(DEVICE_PATH)/camera/device.mk
 
-# All Scout builds include the lean Google app set. Keep Lineage Dialer and Messaging.
-include $(DEVICE_PATH)/gapps.mk
-
 $(call inherit-product, vendor/motorola/scout/scout-vendor.mk)
 
 # Codec2 HIDL services rebuilt against the Android 17 wrappers (see codec2/service.cpp)
@@ -308,9 +306,7 @@ PRODUCT_PACKAGES += \
     android.hardware.media.c2@1.2-mediatek-64b \
     vendor.dolby.media.c2@1.0-service
 
-# Select before product/board configuration is evaluated (for example in the
-# product makefile or build environment); disabled builds retain stock contents.
-SCOUT_SCOUTDROP ?= true
+# Optional ScoutDrop requires the matching private driver and daemon set.
 ifeq ($(SCOUT_SCOUTDROP),true)
 PRODUCT_PACKAGES += \
     scoutdropd \

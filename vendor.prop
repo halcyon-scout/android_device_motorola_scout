@@ -35,7 +35,7 @@ ro.telephony.default_network=33,33
 # Select the RNDIS function created by the Motorola gadget init script.
 vendor.usb.rndis.config=mtk_rndis.gs4
 
-# Bluetooth profiles (stock sets these in its system build.prop, which LineageOS replaces;
+# Bluetooth profiles (stock sets these in its system build.prop, which Halcyon replaces;
 # without them the stack started no A2DP/HFP/AVRCP/GATT... and nothing could connect)
 bluetooth.profile.a2dp.source.enabled=true
 bluetooth.profile.asha.central.enabled=true
@@ -75,7 +75,7 @@ ro.surface_flinger.enable_frame_rate_override=true
 debug.renderengine.backend=skiaglthreaded
 
 # Goodix optical FPS: the HAL (fingerprint AIDL V3) only acts on the legacy onPointerDown/Up,
-# not the *WithContext variants (needs patches/frameworks_base-fingerprint-legacy-pointer.patch)
+# not the *WithContext variants (requires the Halcyon frameworks/base patch)
 ro.vendor.fingerprint.legacy_pointer_events=true
 
 # Dolby DAP head tracking on the software A2DP output

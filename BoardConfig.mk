@@ -5,6 +5,7 @@
 #
 
 DEVICE_PATH := device/motorola/scout
+include $(DEVICE_PATH)/halcyon/features.mk
 
 # Architecture (64-bit only, arm64-v8a)
 TARGET_ARCH := arm64
@@ -41,14 +42,14 @@ BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
 BOARD_MKBOOTIMG_INIT_ARGS += --header_version $(BOARD_INIT_BOOT_HEADER_VERSION)
 BOARD_USES_GENERIC_KERNEL_IMAGE := true
 # Kernel prebuilts: device/motorola/scout-kernel (separate repo), or a local
-# prebuilts/ directory made by tools/extract_stock_prebuilts.sh
+# prebuilts/ directory with an equivalent module and image layout.
 ifneq ($(wildcard device/motorola/scout-kernel/kernel),)
 SCOUT_KERNEL_PATH := device/motorola/scout-kernel
 else
 SCOUT_KERNEL_PATH := $(DEVICE_PATH)/prebuilts
 endif
 
-# Certified GKI boot.img: same kernel as prebuilts/kernel, keeps the Google GKI certificate
+# Use boot.img and kernel from the same GKI prebuilt set.
 BOARD_PREBUILT_BOOTIMAGE := $(SCOUT_KERNEL_PATH)/boot.img
 BOARD_RAMDISK_USE_LZ4 := true
 
@@ -90,7 +91,6 @@ BOARD_RECOVERY_KERNEL_MODULES_LOAD_scout-touch := $(scout_touch_load)
 BOARD_RECOVERY_KERNEL_MODULES_scout-touch := $(addprefix $(SCOUT_KERNEL_PATH)/modules/vendor_dlkm/,$(scout_touch_load))
 
 # Second-stage modules: use the paired GKI modules and select the WLAN variant
-SCOUT_SCOUTDROP ?= true
 ifeq ($(SCOUT_SCOUTDROP),true)
 BOARD_PREBUILT_VENDOR_DLKMIMAGE := vendor/motorola/scout/scoutdrop/vendor_dlkm.img
 else
@@ -162,11 +162,11 @@ BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.mt6878
 TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888
 
-# Reserved space for Lineage additions in dynamic partitions
--include vendor/lineage/config/BoardConfigReservedSize.mk
+# Use the Halcyon partition reserve policy for vanilla and GMS builds
+include vendor/halcyon/config/BoardConfigReservedSize.mk
 
-# AVB metadata uses AOSP test keys. Keep the existing hashtree setting for
-# this OTA migration until dm-verity is qualified on both Scout slots.
+# Development images retain the Scout test keys and hashtree migration flag.
+# Qualify verified boot and replace these keys before any release.
 BOARD_AVB_ENABLE := true
 BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS += --set_hashtree_disabled_flag
 BOARD_AVB_ALGORITHM := SHA256_RSA2048
@@ -206,7 +206,6 @@ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor_stock.prop
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
-TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
 
 # SELinux (MediaTek vendor policy shared with other Lineage MTK devices)
 include device/mediatek/sepolicy_vndr/SEPolicy.mk
@@ -239,6 +238,3 @@ include vendor/motorola/scout/BoardConfigVendor.mk
 
 # Stock ELF blobs installed by copy rule (BT audio module renamed to the ro.hardware variant)
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
-
-# Enable PixelOS first API level override for this API 35 launch device.
-SPOOF_FIRST_API_LEVEL_32 := true
