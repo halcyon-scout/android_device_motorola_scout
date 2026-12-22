@@ -1,0 +1,1710 @@
+Scout hardware support for Halcyon 17.0 / frameworks/base
+
+Base: halcyonproject/frameworks_base @ 1ec960b6c8df473ecae3adcb8aa5938e467c4556
+Adapted from https://github.com/motorola-scout/android_scout_lineage_bringup/tree/8bcceeeb57d20e09dba957163dede9ac1d7223a4/patches/lineage-24.0
+  frameworks_base/0001-SystemUI-support-Motorola-panel-illumination-for-opt.patch (Codex)
+  frameworks_base/0002-AudioService-add-Motorola-getStreamMaxVolumeBoost-ge.patch (Bhupendra Sharma)
+  frameworks_base/0003-fingerprint-allow-legacy-pointer-events-on-AIDL-v2-H.patch (Bhupendra Sharma)
+  frameworks_base/0004-fingerprint-forward-pointer-events-for-opted-in-opti.patch (Codex)
+  frameworks_base/0005-SystemUI-start-Moto-optical-UDFPS-from-zero-tap-wake.patch (Codex)
+  frameworks_base/0006-Resolve-amplitudes-after-device-fallback-adaptation.patch (Bhupendra Sharma)
+  frameworks_base/0007-SystemUI-wake-on-Moto-touch-double-tap-gestures.patch (Bhupendra Sharma)
+  frameworks_base/0008-SystemUI-start-Moto-optical-UDFPS-from-AOD-touches.patch (Bhupendra Sharma)
+  frameworks_base/0009-AudioService-report-Moto-volume-boost-only-for-music.patch (Bhupendra Sharma)
+  frameworks_base/0011-AudioService-route-non-speaker-A2DP-peers-to-software.patch (Bhupendra Sharma)
+  frameworks_base/0012-SystemUI-hold-a-draw-wake-lock-for-AOD-time-ticks.patch (Bhupendra Sharma)
+  frameworks_base/0013-SystemUI-Motorola-style-AOD-burn-in-sweep-and-AOD-la.patch (Bhupendra Sharma)
+  frameworks_base/0014-SystemUI-use-the-small-AOD-clock-only-when-AOD-is-on.patch (scout-build)
+  frameworks_base/0015-Scout-thaw-Photos-provider-on-acquisition.patch (Scout ROM)
+  frameworks_base/0016-Scout-ignore-absent-button-backlight.patch (Scout maintainers)
+  lineage-sdk/0001-LiveDisplay-make-Anti-flicker-boot-safe-and-restore-.patch (Bhupendra Sharma)
+  lineage-sdk/0002-Health-dont-crash-system_server-on-scheduled-charging-modes.patch (Bhupendra Sharma)
+  lineage-sdk/0003-Health-reconcile-limits-schedules-and-HAL-restarts.patch (Bhupendra Sharma)
+
+Use the integrated hardware and health services in frameworks/base and android.provider.Settings. Keep Halcyon torch policy.
+
+diff --git a/core/java/com/android/internal/lineage/hardware/LineageHardwareManager.java b/core/java/com/android/internal/lineage/hardware/LineageHardwareManager.java
+index 3269aa0e660919bbfa41f6fc10f256dc1c90d324..596fbac370353c1ab35e291aa75ea11c713f8b01 100644
+--- a/core/java/com/android/internal/lineage/hardware/LineageHardwareManager.java
++++ b/core/java/com/android/internal/lineage/hardware/LineageHardwareManager.java
+@@ -277,8 +277,8 @@ public final class LineageHardwareManager {
+                 return ServiceManager.waitForDeclaredService(
+                         IAdaptiveBacklight.DESCRIPTOR + "/default");
+             case FEATURE_ANTI_FLICKER:
+-                return ServiceManager.waitForDeclaredService(
+-                        IAntiFlicker.DESCRIPTOR + "/default");
++                // Anti-flicker is optional. LiveDisplay probes it on the system_server boot path.
++                return ServiceManager.checkService(IAntiFlicker.DESCRIPTOR + "/default");
+             case FEATURE_AUTO_CONTRAST:
+                 return ServiceManager.waitForDeclaredService(
+                         IAutoContrast.DESCRIPTOR + "/default");
+diff --git a/media/java/android/media/AudioSystem.java b/media/java/android/media/AudioSystem.java
+index ff2cbefd9e110b2fe09d2fa784366560c1d651ad..48a9ed464773ea873d29b5d1be57bc84e8a82b1d 100644
+--- a/media/java/android/media/AudioSystem.java
++++ b/media/java/android/media/AudioSystem.java
+@@ -261,6 +261,8 @@ public class AudioSystem
+     /** @hide */
+     public static final int AUDIO_FORMAT_DEFAULT        = 0;
+     /** @hide */
++    public static final int AUDIO_FORMAT_PCM_16_BIT     = 0x1;
++    /** @hide */
+     public static final int AUDIO_FORMAT_AAC            = 0x04000000;
+     /** @hide */
+     public static final int AUDIO_FORMAT_SBC            = 0x1F000000;
+@@ -286,6 +288,7 @@ public class AudioSystem
+             value = {
+                 AUDIO_FORMAT_INVALID,
+                 AUDIO_FORMAT_DEFAULT,
++                AUDIO_FORMAT_PCM_16_BIT,
+                 AUDIO_FORMAT_AAC,
+                 AUDIO_FORMAT_SBC,
+                 AUDIO_FORMAT_APTX,
+@@ -568,7 +571,7 @@ public class AudioSystem
+                 return "AUDIO_FORMAT_DTS_UHD_P2";
+ 
+             /* Aliases */
+-            case /* AUDIO_FORMAT_PCM_16_BIT        */ 0x1:
++            case AUDIO_FORMAT_PCM_16_BIT:
+                 return "AUDIO_FORMAT_PCM_16_BIT";        // (PCM | PCM_SUB_16_BIT)
+             case /* AUDIO_FORMAT_PCM_8_BIT         */ 0x2:
+                 return "AUDIO_FORMAT_PCM_8_BIT";        // (PCM | PCM_SUB_8_BIT)
+diff --git a/media/java/android/media/IAudioService.aidl b/media/java/android/media/IAudioService.aidl
+index fbed45d0b35c827a2d56ecabde5bece12559ac38..a4814001e0808ce59b3d1a4b760e5c7544e69f1b 100644
+--- a/media/java/android/media/IAudioService.aidl
++++ b/media/java/android/media/IAudioService.aidl
+@@ -892,4 +892,10 @@ interface IAudioService {
+     @EnforcePermission("MODIFY_PHONE_STATE")
+     IAudioModeSession createAudioModeSession(in AudioModeSessionRequest request,
+             in IAudioModeSessionCallback callback);
++
++    // Motorola extensions used by the stock Dolby DAX service (com.dolby.daxservice).
++    // Keep them last so existing transaction codes do not move.
++    int getStreamMaxVolumeBoost(int streamType);
++
++    int getActiveStreamType();
+ }
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index 0c18d5e80ce8a9f1a4c389a57c220ad9202dea0f..d0c1d6049b416f98ed2454d32bd53a562d43e75d 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -1253,4 +1253,8 @@
+     Indicates whether to use the Alerts channel for storage notifications.
+     -->
+     <bool name="config_storageNotificationsUseAlertsChannel">false</bool>
++    <!-- Use the small clock while dozing, for panels that only light part of the screen in
++         AOD, where the large clock does not fit. -->
++    <bool name="config_aodSmallClock">false</bool>
++
+ </resources>
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 0c37f61fb55d08e4f6bc36509c2e848d0a681284..4037af99a0e68f5fc9dad57774f035a5184e4ffb 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -1145,6 +1145,18 @@
+     <!-- The maximum offset in either direction that icons move to prevent burn-in on AOD. -->
+     <dimen name="default_burn_in_prevention_offset">15dp</dimen>
+ 
++    <!-- AOD burn-in sweep area (Motorola style). The AOD content is moved inside
++         [top, bottom] by aod_burn_in_sweep_step px per time tick, plus a random horizontal
++         offset of up to aod_burn_in_sweep_x. Disabled while bottom <= top. -->
++    <dimen name="aod_burn_in_sweep_top">0px</dimen>
++    <dimen name="aod_burn_in_sweep_bottom">0px</dimen>
++    <dimen name="aod_burn_in_sweep_step">0px</dimen>
++    <dimen name="aod_burn_in_sweep_x">0px</dimen>
++
++    <!-- Bottom of the keyguard indication text on AOD, for panels that only light part of the
++         screen in AOD. 0 leaves it at its lockscreen position. -->
++    <dimen name="aod_indication_bottom">0px</dimen>
++
+     <!-- The maximum offset for the under-display fingerprint sensor (UDFPS) icon in either
+          direction that elements are moved to prevent burn-in on AOD-->
+     <dimen name="udfps_burn_in_offset_x">7px</dimen>
+diff --git a/packages/SystemUI/res/values/moto_panel_udfps.xml b/packages/SystemUI/res/values/moto_panel_udfps.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..9cd0f5d02600ff2b79477b79236abf80e0e393fb
+--- /dev/null
++++ b/packages/SystemUI/res/values/moto_panel_udfps.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <bool name="config_udfpsMotoPanelMode">false</bool>
++    <integer name="config_udfpsMotoPointerDownDelayMs">0</integer>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java b/packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9ebc18319cdbc43e6c90846886a0ce45df154ac
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java
+@@ -0,0 +1,128 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.systemui.biometrics;
++
++import android.annotation.Nullable;
++import android.os.Handler;
++import android.os.IBinder;
++import android.os.Looper;
++import android.os.Parcel;
++import android.os.RemoteException;
++import android.os.ServiceManager;
++import android.util.Log;
++
++import java.util.concurrent.Executor;
++import java.util.concurrent.Executors;
++
++/** Local illumination for Motorola panels that expose the V1 display panel HAL. */
++public final class MotoPanelUdfpsDisplayMode implements UdfpsDisplayModeProvider {
++    private static final String TAG = "MotoPanelUdfps";
++    private static final String DESCRIPTOR = "com.motorola.hardware.display.panel.IDisplayPanel";
++    private static final String SERVICE = DESCRIPTOR + "/default";
++    private static final int SET_MODE = IBinder.FIRST_CALL_TRANSACTION + 4;
++    private static final int MODE_NORMAL = 0;
++    private static final int MODE_FOD = 4;
++
++    private final UdfpsDisplayModeProvider mRefreshRate;
++    private final int mPointerDownDelayMs;
++    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
++    private final Executor mPanelExecutor = Executors.newSingleThreadExecutor(
++            task -> new Thread(task, TAG));
++
++    // Written on main. The worker uses it to skip enables cancelled before they started.
++    private volatile Object mRequest;
++    // Accessed only by the panel worker.
++    private boolean mRestoreNeeded;
++
++    MotoPanelUdfpsDisplayMode(UdfpsDisplayModeProvider refreshRate, int pointerDownDelayMs) {
++        mRefreshRate = refreshRate;
++        mPointerDownDelayMs = pointerDownDelayMs;
++    }
++
++    @Override
++    public void enable(@Nullable Runnable onEnabled) {
++        if (mRequest != null) {
++            return;
++        }
++        final Object request = new Object();
++        mRequest = request;
++        mRefreshRate.enable(() -> mPanelExecutor.execute(() -> {
++            if (mRequest != request) {
++                return;
++            }
++            mRestoreNeeded = true;
++            if (setMode(MODE_FOD)) {
++                mMainHandler.postDelayed(() -> {
++                    if (mRequest == request && onEnabled != null) {
++                        onEnabled.run();
++                    }
++                }, mPointerDownDelayMs);
++            } else {
++                restoreMode();
++                mMainHandler.post(() -> {
++                    if (mRequest == request) {
++                        disable(null);
++                    }
++                });
++            }
++        }));
++    }
++
++    @Override
++    public void disable(@Nullable Runnable onDisabled) {
++        final boolean wasRequested = mRequest != null;
++        mRequest = null;
++        mPanelExecutor.execute(() -> {
++            if (restoreMode() && onDisabled != null) {
++                mMainHandler.post(onDisabled);
++            }
++        });
++        if (wasRequested) {
++            mRefreshRate.disable(() -> {});
++        }
++    }
++
++    private boolean restoreMode() {
++        if (mRestoreNeeded && setMode(MODE_NORMAL)) {
++            mRestoreNeeded = false;
++        }
++        return !mRestoreNeeded;
++    }
++
++    // V1 wire signature: int setMode(in PanelMode mode). PanelMode is backed by int32.
++    private static boolean setMode(int mode) {
++        try {
++            final IBinder panel = ServiceManager.checkService(SERVICE);
++            if (panel == null) {
++                throw new RemoteException("Missing service " + SERVICE);
++            }
++            final Parcel data = Parcel.obtain(panel);
++            final Parcel reply = Parcel.obtain();
++            try {
++                data.writeInterfaceToken(DESCRIPTOR);
++                data.writeInt(mode);
++                if (!panel.transact(SET_MODE, data, reply, 0)) {
++                    throw new RemoteException("Unsupported setMode transaction");
++                }
++                reply.readException();
++                if (reply.dataAvail() < Integer.BYTES) {
++                    throw new RemoteException("Missing setMode result");
++                }
++                final int result = reply.readInt();
++                if (result != 0) {
++                    Log.e(TAG, "setMode(" + mode + ") returned " + result);
++                    return false;
++                }
++                Log.d(TAG, "setMode(" + mode + ") acknowledged");
++                return true;
++            } finally {
++                reply.recycle();
++                data.recycle();
++            }
++        } catch (RemoteException | RuntimeException e) {
++            Log.e(TAG, "setMode(" + mode + ") failed", e);
++            return false;
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+index 060be7abfd7e471f724a8f8ed4be069d01528150..d2c5a9b643571bcec670a161f25992ac0e11f7ad 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+@@ -35,6 +35,10 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.graphics.Rect;
++import android.hardware.Sensor;
++import android.hardware.SensorEvent;
++import android.hardware.SensorEventListener;
++import android.hardware.SensorManager;
+ import android.hardware.biometrics.BiometricFingerprintConstants;
+ import android.hardware.biometrics.BiometricPrompt;
+ import android.hardware.biometrics.SensorProperties;
+@@ -47,7 +51,13 @@ import android.hardware.fingerprint.IUdfpsOverlayControllerCallback;
+ import android.hardware.input.InputManager;
+ import android.os.Build;
+ import android.os.CancellationSignal;
++import android.database.ContentObserver;
++import android.graphics.Point;
++import com.android.systemui.keyguard.domain.interactor.DozeInteractor;
++import com.android.systemui.util.sensors.ProximityCheck;
++import com.android.systemui.util.sensors.ActivityDetectionProximitySensor;
+ import android.os.Handler;
++import android.os.UserHandle;
+ import android.os.Looper;
+ import android.os.PowerManager;
+ import android.os.Trace;
+@@ -55,6 +65,7 @@ import android.os.VibrationAttributes;
+ import android.os.VibrationEffect;
+ import android.provider.Settings;
+ import android.util.Log;
++import android.view.Display;
+ import android.view.HapticFeedbackConstants;
+ import android.view.LayoutInflater;
+ import android.view.MotionEvent;
+@@ -148,6 +159,12 @@ import javax.inject.Inject;
+ public class UdfpsController implements DozeReceiver, Dumpable {
+     private static final String TAG = "UdfpsController";
+     private static final long AOD_SEND_FINGER_UP_DELAY_MILLIS = 1000;
++    private static final int MOTO_TOUCH_GESTURE_SENSOR_TYPE = 65566;
++    private static final int MOTO_ZERO_TAP_DOWN = 2;
++    private static final int MOTO_ZERO_TAP_UP = 3;
++    private static final int MOTO_DOUBLE_TAP = 4;
++    private static final long MOTO_WAKE_TIMEOUT_MS = 1000;
++    private static final long MOTO_DISPLAY_CHECK_INTERVAL_MS = 16;
+ 
+     private static final long MIN_UNCHANGED_INTERACTION_LOG_INTERVAL = 50;
+ 
+@@ -230,6 +247,28 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+     private boolean mScreenOn;
+     private Runnable mAodInterruptRunnable;
+     private boolean mOnFingerDown;
++    private boolean mPanelPointerDownSent;
++    private final Handler mMainHandler;
++    private SensorManager mMotoGestureSensors;
++    private Runnable mCancelMotoDisplayCheck;
++
++    private final SensorEventListener mMotoGestureListener = new SensorEventListener() {
++        @Override
++        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
++
++        @Override
++        public void onSensorChanged(SensorEvent event) {
++            if (event.values.length == 0) {
++                return;
++            }
++            if (event.values[0] == MOTO_ZERO_TAP_DOWN) {
++                onMotoZeroTapDown();
++            } else if (event.values[0] == MOTO_ZERO_TAP_UP) {
++                cancelMotoDisplayCheck();
++                tryAodSendFingerUp();
++            }
++        }
++    };
+     private boolean mAttemptedToDismissKeyguard;
+     private final Set<Callback> mCallbacks = new HashSet<>();
+ 
+@@ -264,6 +303,9 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         @Override
+         public void onScreenTurnedOff() {
+             mScreenOn = false;
++            if (usesMotoPanelIllumination() && mOnFingerDown && mOverlay != null) {
++                onFingerUp(mOverlay.getRequestId(), mOverlay.getTouchOverlay());
++            }
+         }
+     };
+ 
+@@ -272,6 +314,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             new WakefulnessLifecycle.Observer() {
+                 @Override
+                 public void onStartedGoingToSleep() {
++                    cancelMotoDisplayCheck();
+                     mLatencyTracker.onActionCancel(
+                             ACTION_UDFPS_OVERLAY_ATTACHED_AFTER_GOING_TO_SLEEP);
+                     mLatencyTracker.onActionStart(
+@@ -481,7 +524,18 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+     }
+ 
+     public void setUdfpsDisplayMode(@NonNull UdfpsDisplayModeProvider udfpsDisplayMode) {
+-        mUdfpsDisplayMode = udfpsDisplayMode;
++        final var resources = mContext.getResources();
++        if (resources.getBoolean(com.android.systemui.res.R.bool.config_udfpsMotoPanelMode)) {
++            mUdfpsDisplayMode = new MotoPanelUdfpsDisplayMode(udfpsDisplayMode,
++                    resources.getInteger(
++                            com.android.systemui.res.R.integer.config_udfpsMotoPointerDownDelayMs));
++        } else {
++            mUdfpsDisplayMode = udfpsDisplayMode;
++        }
++    }
++
++    private boolean usesMotoPanelIllumination() {
++        return mUdfpsDisplayMode instanceof MotoPanelUdfpsDisplayMode && isOptical();
+     }
+ 
+     private final BroadcastReceiver mBroadcastReceiver = new BroadcastReceiver() {
+@@ -579,6 +633,9 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+                     + mOverlay.getRequestId());
+             return false;
+         }
++        if (usesMotoPanelIllumination() && mIsAodInterruptActive) {
++            return true;
++        }
+         if (event.getAction() == MotionEvent.ACTION_DOWN
+                 || event.getAction() == MotionEvent.ACTION_HOVER_ENTER) {
+             // Reset on ACTION_DOWN, start of new gesture
+@@ -591,6 +648,9 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             // It's possible on some devices to get duplicate touches from both doze and the
+             // normal touch listener. Don't reset the down in this case to avoid duplicate downs
+             if (!mIsAodInterruptActive) {
++                if (usesMotoPanelIllumination() && mOnFingerDown) {
++                    onFingerUp(requestId, mOverlay.getTouchOverlay());
++                }
+                 mOnFingerDown = false;
+             }
+         }
+@@ -610,6 +670,16 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         mActivePointerId = processedTouch.getPointerOnSensorId();
+         switch (processedTouch.getEvent()) {
+             case DOWN:
++                if (usesMotoPanelIllumination() && !mPowerManager.isInteractive()
++                        && !mOnFingerDown && !mIsAodInterruptActive) {
++                    // AOD / notification pulse: the panel is dozing, so the illumination
++                    // handshake would fail. Wake it and run the same sequence as zero-tap,
++                    // which sends the finger-down once the panel is fully on.
++                    onMotoZeroTapDown();
++                    shouldPilfer = true;
++                    mFalsingManager.isFalseTouch(UDFPS_AUTHENTICATION);
++                    break;
++                }
+                 if (shouldTryToDismissKeyguard()) {
+                     tryDismissingKeyguard();
+                 }
+@@ -730,7 +800,11 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             UserActivityNotifier userActivityNotifier,
+             Lazy<WakefulnessLifecycle> wakefulnessLifecycle,
+             MSDLPlayer msdlPlayer,
+-            Lazy<SceneInteractor> sceneInteractorLazy) {
++            Lazy<SceneInteractor> sceneInteractorLazy,
++            Lazy<DozeInteractor> dozeInteractor,
++            @ActivityDetectionProximitySensor ProximityCheck motoProxCheck) {
++        mDozeInteractor = dozeInteractor;
++        mMotoProxCheck = motoProxCheck;
+         mContext = context;
+         mExecution = execution;
+         mVibrator = vibrator;
+@@ -743,6 +817,16 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         mFingerprintManager = checkNotNull(fingerprintManager);
+         mWindowManager = windowManager;
+         mFgExecutor = fgExecutor;
++        mMainHandler = mainHandler;
++        mContext.getContentResolver().registerContentObserver(
++                Settings.Secure.getUriFor(Settings.Secure.DOUBLE_TAP_TO_WAKE), false,
++                new ContentObserver(mainHandler) {
++                    @Override
++                    public void onChange(boolean selfChange) {
++                        updateMotoDoubleTapListener();
++                    }
++                }, UserHandle.USER_ALL);
++        mainHandler.post(this::updateMotoDoubleTapListener);
+         mStatusBarStateController = statusBarStateController;
+         mKeyguardStateController = keyguardStateController;
+         mKeyguardViewManager = statusBarKeyguardViewManager;
+@@ -872,6 +956,10 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             mOnFingerDown = false;
+             mAttemptedToDismissKeyguard = false;
+             mOrientationListener.enable();
++            if (requestReason == REASON_AUTH_KEYGUARD && usesMotoPanelIllumination()
++                    && mContext.getResources().getBoolean(R.bool.config_screen_off_udfps_enabled)) {
++                registerMotoGestureListener();
++            }
+             if (mFingerprintManager != null) {
+                 mFingerprintManager.onUdfpsUiEvent(FingerprintManager.UDFPS_UI_OVERLAY_SHOWN,
+                         overlay.getRequestId(), mSensorProps.sensorId);
+@@ -884,6 +972,11 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+     private void hideUdfpsOverlay() {
+         mExecution.assertIsMainThread();
+ 
++        cancelMotoDisplayCheck();
++        if (mMotoGestureSensors != null) {
++            mMotoGestureSensors.unregisterListener(mMotoGestureListener);
++            mMotoGestureSensors = null;
++        }
+         if (mOverlay != null) {
+             // Reset the controller back to its starting state.
+             final View oldView = mOverlay.getTouchOverlay();
+@@ -904,11 +997,152 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         mOrientationListener.disable();
+     }
+ 
++    private boolean mMotoDoubleTapRegistered;
++    private static final long MOTO_DOUBLE_TAP_PROX_TIMEOUT_MS = 500;
++    private final Lazy<DozeInteractor> mDozeInteractor;
++    private final ProximityCheck mMotoProxCheck;
++
++    private final SensorEventListener mMotoDoubleTapListener = new SensorEventListener() {
++        @Override
++        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
++
++        @Override
++        public void onSensorChanged(SensorEvent event) {
++            if (event.values.length > 0 && event.values[0] == MOTO_DOUBLE_TAP) {
++                onMotoDoubleTap(event.values.length >= 3 ? event.values[1] : -1,
++                        event.values.length >= 3 ? event.values[2] : -1);
++            }
++        }
++    };
++
++    private boolean isMotoDoubleTapEnabled() {
++        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                Settings.Secure.DOUBLE_TAP_TO_WAKE, 0, UserHandle.USER_CURRENT) != 0;
++    }
++
++    /** Keep the Moto dt-gesture sensor armed while double-tap-to-wake is enabled. */
++    private void updateMotoDoubleTapListener() {
++        final SensorManager sensors = mContext.getSystemService(SensorManager.class);
++        if (sensors == null) return;
++        final boolean want = usesMotoPanelIllumination() && isMotoDoubleTapEnabled();
++        if (want == mMotoDoubleTapRegistered) return;
++        if (!want) {
++            sensors.unregisterListener(mMotoDoubleTapListener);
++            mMotoDoubleTapRegistered = false;
++            return;
++        }
++        for (Sensor sensor : sensors.getSensorList(MOTO_TOUCH_GESTURE_SENSOR_TYPE)) {
++            if (sensor.isWakeUpSensor() && "dt-gesture".equals(sensor.getName())
++                    && sensors.registerListener(mMotoDoubleTapListener, sensor,
++                            SensorManager.SENSOR_DELAY_NORMAL, mMainHandler)) {
++                mMotoDoubleTapRegistered = true;
++                return;
++            }
++        }
++        Log.w(TAG, "Moto double-tap sensor dt-gesture unavailable");
++    }
++
++    private void registerMotoGestureListener() {
++        final SensorManager sensors = mContext.getSystemService(SensorManager.class);
++        for (Sensor sensor : sensors.getSensorList(MOTO_TOUCH_GESTURE_SENSOR_TYPE)) {
++            if (sensor.isWakeUpSensor() && "dt-gesture".equals(sensor.getName())
++                    && sensors.registerListener(mMotoGestureListener, sensor,
++                            SensorManager.SENSOR_DELAY_FASTEST, mMainHandler)) {
++                mMotoGestureSensors = sensors;
++                return;
++            }
++        }
++        Log.w(TAG, "Moto UDFPS wake-up sensor dt-gesture unavailable");
++    }
++
++    private boolean canUseMotoZeroTap(UdfpsControllerOverlay overlay, int userId) {
++        return mOverlay == overlay && overlay.getRequestReason() == REASON_AUTH_KEYGUARD
++                && overlay.getTouchOverlay() != null
++                && mSelectedUserInteractor.getSelectedUserId() == userId
++                && isScreenOffUnlockEnabled()
++                && mKeyguardStateController.isShowing() && !mKeyguardStateController.isOccluded()
++                && mKeyguardUpdateMonitor.isFingerprintDetectionRunning();
++    }
++
++    /** Mirrors DozeTriggers' tap handling: pocket check, tap position for the reveal, wake. */
++    private void onMotoDoubleTap(float screenX, float screenY) {
++        if (mPowerManager.isInteractive() || !isMotoDoubleTapEnabled()) {
++            return;
++        }
++        mMotoProxCheck.check(MOTO_DOUBLE_TAP_PROX_TIMEOUT_MS, near -> {
++            if (near != null && near) {
++                Log.i(TAG, "Moto double tap dropped: proximity near");
++                return;
++            }
++            if (mPowerManager.isInteractive()) {
++                return;
++            }
++            if (screenX >= 0 && screenY >= 0) {
++                mDozeInteractor.get().setLastTapToWakePosition(
++                        new Point((int) screenX, (int) screenY));
++            }
++            Log.i(TAG, "Moto double tap waking display at " + screenX + "," + screenY);
++            mPowerManager.wakeUp(mSystemClock.uptimeMillis(), PowerManager.WAKE_REASON_TAP,
++                    "com.android.systemui:DOUBLE_TAP");
++        });
++    }
++
++    private void onMotoZeroTapDown() {
++        final UdfpsControllerOverlay overlay = mOverlay;
++        final int userId = mSelectedUserInteractor.getSelectedUserId();
++        if (overlay == null || mPowerManager.isInteractive() || mCancelMotoDisplayCheck != null
++                || mOnFingerDown || mIsAodInterruptActive || !canUseMotoZeroTap(overlay, userId)) {
++            return;
++        }
++
++        final long now = mSystemClock.uptimeMillis();
++        Log.d(TAG, "Moto zero-tap waking display for UDFPS");
++        mPowerManager.wakeUp(now, PowerManager.WAKE_REASON_GESTURE, "com.android.systemui:UDFPS");
++        waitForMotoDisplay(overlay, userId, now + MOTO_WAKE_TIMEOUT_MS);
++    }
++
++    private boolean isMotoDisplayReady(View view) {
++        final Display display = view.getDisplay();
++        return mScreenOn && mPowerManager.isInteractive()
++                && display != null && display.getCommittedState() == Display.STATE_ON;
++    }
++
++    private void waitForMotoDisplay(UdfpsControllerOverlay overlay, int userId, long deadline) {
++        mCancelMotoDisplayCheck = null;
++        final long now = mSystemClock.uptimeMillis();
++        if (now >= deadline || mOnFingerDown || !canUseMotoZeroTap(overlay, userId)) {
++            return;
++        }
++        if (!isMotoDisplayReady(overlay.getTouchOverlay())) {
++            mCancelMotoDisplayCheck = mFgExecutor.executeDelayed(
++                    () -> waitForMotoDisplay(overlay, userId, deadline),
++                    MOTO_DISPLAY_CHECK_INTERVAL_MS);
++            return;
++        }
++        mIsAodInterruptActive = true;
++        mCancelAodFingerUpAction = mFgExecutor.executeDelayed(this::tryAodSendFingerUp,
++                AOD_SEND_FINGER_UP_DELAY_MILLIS);
++        // The IC has already localized the touch to the FOD area.
++        final Rect bounds = mOverlayParams.getSensorBounds();
++        onFingerDown(overlay.getRequestId(), MotionEvent.INVALID_POINTER_ID,
++                bounds.exactCenterX(), bounds.exactCenterY(), 0f, 0f, 0f, now, now, true);
++    }
++
++    private void cancelMotoDisplayCheck() {
++        if (mCancelMotoDisplayCheck != null) {
++            mCancelMotoDisplayCheck.run();
++            mCancelMotoDisplayCheck = null;
++        }
++    }
++
+     private void unconfigureDisplay(View view) {
+         if (!isOptical() || !(view instanceof UdfpsTouchOverlay udfpsView)) {
+             return;
+         }
+         if (udfpsView.isDisplayConfigured()) {
++            if (usesMotoPanelIllumination() && !mPanelPointerDownSent) {
++                mLatencyTracker.onActionCancel(ACTION_UDFPS_ILLUMINATE);
++            }
+             udfpsView.unconfigureDisplay();
+         }
+     }
+@@ -920,7 +1154,8 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+      * fingerprint sensor.
+      */
+     void onAodInterrupt(int screenX, int screenY, float major, float minor) {
+-        if (mIsAodInterruptActive) {
++        // Moto zero-tap uses the wake-up gesture listener and waits for panel power.
++        if (usesMotoPanelIllumination() || mIsAodInterruptActive) {
+             return;
+         }
+ 
+@@ -985,7 +1220,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+                         mContext.getContentResolver(),
+                         Settings.Secure.SCREEN_OFF_UNLOCK_UDFPS_ENABLED,
+                         0,
+-                        mContext.getUserId()) != 0;
++                        mSelectedUserInteractor.getSelectedUserId()) != 0;
+     }
+ 
+     /**
+@@ -1093,6 +1328,13 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+                     + " current: " + mOverlay.getRequestId());
+             return;
+         }
++        final UdfpsControllerOverlay overlay = mOverlay;
++        final View view = overlay.getTouchOverlay();
++        final boolean useMotoPanel = usesMotoPanelIllumination();
++        if (useMotoPanel && (!(view instanceof UdfpsTouchOverlay) || !isMotoDisplayReady(view)
++                || (isAod && !mIsAodInterruptActive))) {
++            return;
++        }
+         if (isOptical()) {
+             mLatencyTracker.onActionStart(ACTION_UDFPS_ILLUMINATE);
+         }
+@@ -1111,16 +1353,36 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             mDeviceEntryFaceAuthInteractor.onUdfpsSensorTouched();
+         }
+         mOnFingerDown = true;
+-        mFingerprintManager.onPointerDown(requestId, mSensorProps.sensorId, pointerId, x, y,
+-                minor, major, orientation, time, gestureStart, isAod);
+-        Trace.endAsyncSection("UdfpsController.e2e.onPointerDown", 0);
+-
+-        final View view = mOverlay.getTouchOverlay();
+-        if (isOptical() && view instanceof UdfpsTouchOverlay udfpsView) {
+-            if (mIgnoreRefreshRate) {
++        final int sensorId = mSensorProps.sensorId;
++        if (useMotoPanel) {
++            final int touchUserId = mSelectedUserInteractor.getSelectedUserId();
++            final UdfpsTouchOverlay udfpsView = (UdfpsTouchOverlay) view;
++            udfpsView.configureDisplay(() -> {
++                if (!mOnFingerDown || mOverlay != overlay || mSensorProps.sensorId != sensorId) {
++                    return;
++                }
++                if (!isMotoDisplayReady(view)
++                        || (isAod && !canUseMotoZeroTap(overlay, touchUserId))) {
++                    onFingerUp(requestId, view);
++                    return;
++                }
++                mPanelPointerDownSent = true;
++                Log.d(TAG, "Dispatching pointer-down after panel illumination");
++                mFingerprintManager.onPointerDown(requestId, sensorId, pointerId, x, y,
++                        minor, major, orientation, time, gestureStart, isAod);
++                Trace.endAsyncSection("UdfpsController.e2e.onPointerDown", 0);
+                 dispatchOnUiReady(requestId);
+-            } else {
+-                udfpsView.configureDisplay(() -> dispatchOnUiReady(requestId));
++            });
++        } else {
++            mFingerprintManager.onPointerDown(requestId, sensorId, pointerId, x, y,
++                    minor, major, orientation, time, gestureStart, isAod);
++            Trace.endAsyncSection("UdfpsController.e2e.onPointerDown", 0);
++            if (isOptical() && view instanceof UdfpsTouchOverlay udfpsView) {
++                if (mIgnoreRefreshRate) {
++                    dispatchOnUiReady(requestId);
++                } else {
++                    udfpsView.configureDisplay(() -> dispatchOnUiReady(requestId));
++                }
+             }
+         }
+ 
+@@ -1162,8 +1424,12 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         mActivePointerId = MotionEvent.INVALID_POINTER_ID;
+         mAcquiredReceived = false;
+         if (mOnFingerDown) {
+-            mFingerprintManager.onPointerUp(requestId, mSensorProps.sensorId, pointerId, x,
+-                    y, minor, major, orientation, time, gestureStart, isAod);
++            if (!usesMotoPanelIllumination() || mPanelPointerDownSent) {
++                final boolean motoZeroTap = usesMotoPanelIllumination() && mIsAodInterruptActive;
++                mFingerprintManager.onPointerUp(requestId, mSensorProps.sensorId,
++                        motoZeroTap ? MotionEvent.INVALID_POINTER_ID : pointerId,
++                        x, y, minor, major, orientation, time, gestureStart, isAod || motoZeroTap);
++            }
+             if (isOptical()) {
+                 for (Callback cb : mCallbacks) {
+                     cb.onFingerUp();
+@@ -1172,6 +1438,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         }
+         mOnFingerDown = false;
+         unconfigureDisplay(view);
++        mPanelPointerDownSent = false;
+         cancelAodSendFingerUpAction();
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt b/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
+index a7c9ffdec058bde34fbe14885cbda30d824363e4..c8e05c06a25c93bab6327f12b169272dbbc2a563 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
+@@ -21,6 +21,7 @@ import android.graphics.RectF
+ import android.util.AttributeSet
+ import android.view.Surface
+ import android.widget.FrameLayout
++import com.android.systemui.biometrics.MotoPanelUdfpsDisplayMode
+ import com.android.systemui.biometrics.UdfpsDisplayModeProvider
+ import com.android.systemui.biometrics.UdfpsSurfaceView
+ import com.android.systemui.res.R
+@@ -51,6 +52,11 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
+ 
+     fun configureDisplay(onDisplayConfigured: Runnable) {
+         isDisplayConfigured = true
++        val provider = udfpsDisplayMode
++        if (provider is MotoPanelUdfpsDisplayMode) {
++            provider.enable(onDisplayConfigured)
++            return
++        }
+         val gView = ghbmView
+         if (gView != null) {
+             gView.setGhbmIlluminationListener(this::doIlluminate)
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
+index 8489fd8ee517e513edf5ca8710282c318b8ad5a1..24a027fa25c83c7dcdea6de08fb2d31541e001a1 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
+@@ -24,6 +24,7 @@ import static com.android.systemui.doze.DozeMachine.State.FINISH;
+ import android.app.AlarmManager;
+ import android.content.Context;
+ import android.os.Handler;
++import android.os.PowerManager;
+ import android.os.SystemClock;
+ import android.text.format.Formatter;
+ import android.util.Log;
+@@ -49,11 +50,14 @@ import javax.inject.Inject;
+  */
+ @DozeScope
+ public class DozeUi implements DozeMachine.Part {
++    private static final long DRAW_WAKE_LOCK_TIMEOUT_MS = 500;
+     private static final long TIME_TICK_DEADLINE_MILLIS = 90 * 1000; // 1.5min
+     private final Context mContext;
+     private final DozeHost mHost;
+     private final Handler mHandler;
+     private final WakeLock mWakeLock;
++    // Lifts a DOZE_SUSPEND display to DOZE while the minute update is drawn.
++    private final PowerManager.WakeLock mDrawWakeLock;
+     private DozeMachine mMachine;
+     private DozeMachine.State mState = null;
+     private final AlarmTimeout mTimeTicker;
+@@ -85,6 +89,9 @@ public class DozeUi implements DozeMachine.Part {
+             DozeLog dozeLog) {
+         mContext = context;
+         mWakeLock = wakeLock;
++        mDrawWakeLock = context.getSystemService(PowerManager.class)
++                .newWakeLock(PowerManager.DRAW_WAKE_LOCK, "DozeUi:timeTick");
++        mDrawWakeLock.setReferenceCounted(false);
+         mHost = host;
+         mHandler = handler;
+         mBgExecutor = bgExecutor;
+@@ -241,6 +248,11 @@ public class DozeUi implements DozeMachine.Part {
+     private void onTimeTick() {
+         verifyLastTimeTick();
+ 
++        // In DOZE_SUSPEND the display only shows its last frame, and ViewRootImpl does not take
++        // the draw wake lock for system windows. Hold it briefly so the display goes to DOZE and
++        // the new time and burn-in offset are composed, then let it suspend again.
++        mDrawWakeLock.acquire(DRAW_WAKE_LOCK_TIMEOUT_MS);
++
+         // Keep wakelock until a frame has been pushed.
+         mHandler.post(mWakeLock.wrap(mHost::dozeTimeTick));
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
+index 689b330a594854f8e032a05be20585215639a0f6..43d506a7bf90f839aa0043c06b265ee78b991d0e 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
+@@ -17,6 +17,7 @@
+ 
+ package com.android.systemui.keyguard.domain.interactor
+ 
++import android.content.Context
+ import android.util.Log
+ import com.android.keyguard.ClockEventController
+ import com.android.systemui.dagger.SysUISingleton
+@@ -31,7 +32,9 @@ import com.android.systemui.keyguard.shared.model.KeyguardState.LOCKSCREEN
+ import com.android.systemui.media.controls.domain.pipeline.interactor.MediaCarouselInteractor
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockId
++import com.android.systemui.res.R
+ import com.android.systemui.scene.shared.flag.SceneContainerFlag
++import com.android.systemui.shade.ShadeDisplayAware
+ import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+ import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
+ import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
+@@ -67,7 +70,15 @@ constructor(
+     @Application private val applicationScope: CoroutineScope,
+     val keyguardClockRepository: KeyguardClockRepository,
+     private val wallpaperFocalAreaInteractor: WallpaperFocalAreaInteractor,
++    @ShadeDisplayAware context: Context,
+ ) {
++    /**
++     * Whether to use the small clock while dozing, for panels that only light part of the
++     * screen in AOD, where the large clock does not fit.
++     */
++    private val smallClockOnAod: Boolean =
++        context.resources.getBoolean(R.bool.config_aodSmallClock)
++
+     private val isOnAod: Flow<Boolean> =
+         keyguardTransitionInteractor.currentKeyguardState.map { it == AOD }
+ 
+@@ -128,6 +139,17 @@ constructor(
+             .flatMapLatestConflated { selectedSize ->
+                 if (selectedSize == ClockSizeSetting.SMALL) {
+                     flowOf(ClockSize.SMALL)
++                } else if (smallClockOnAod) {
++                    // Only with AOD on: with AOD off the device still dozes while the screen
++                    // is off, and switching the clock there made the large clock animate in
++                    // off-centre on every screen on.
++                    combine(
++                        dynamicClockSize,
++                        keyguardInteractor.isDozing,
++                        keyguardInteractor.isAodAvailable,
++                    ) { size, isDozing, isAodAvailable ->
++                        if (isDozing && isAodAvailable) ClockSize.SMALL else size
++                    }
+                 } else {
+                     dynamicClockSize
+                 }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt
+index 1a8bf001e0c17ce0bac608a3ca6a70233cf5a967..453bbecb00d7fd3ddf66275a2eadfa4ca75e7bf0 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt
+@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.flatMapLatest
+ import kotlinx.coroutines.flow.map
++import kotlin.math.min
+ 
+ /**
+  * Binds a keyguard indication area view to its view-model.
+@@ -98,6 +99,9 @@ object KeyguardIndicationAreaBinder {
+                             .flatMapLatest { defaultBurnInOffsetY ->
+                                 viewModel.indicationAreaTranslationY(defaultBurnInOffsetY)
+                             }
++                            .combine(viewModel.aodTransition) { translationY, aod ->
++                                translationY + aod * aodLift(view, indicationText)
++                            }
+                             .collect { translationY -> view.translationY = translationY }
+                     }
+ 
+@@ -153,4 +157,21 @@ object KeyguardIndicationAreaBinder {
+     )
+ 
+     private const val TAG = "KeyguardIndicationAreaBinder"
++
++    /**
++     * On AOD, how far to move the indication area up so the bottom of its text sits at
++     * [R.dimen.aod_indication_bottom]: for panels that only light part of the screen in AOD.
++     * 0 when the device does not set it.
++     */
++    private fun aodLift(view: View, text: View): Float {
++        val target = view.resources.getDimensionPixelSize(R.dimen.aod_indication_bottom)
++        if (target <= 0 || !view.isLaidOut) return 0f
++        var bottom = text.bottom
++        var parent = text.parent as? View
++        while (parent != null && parent !== view) {
++            bottom += parent.top
++            parent = parent.parent as? View
++        }
++        return min(0, target - (view.top + bottom)).toFloat()
++    }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt
+index 08a0e5c0f41ac91f2c469fe54d0612b85bbcdbb3..a2516eed50b688252c96e1b89fef9ce7f194154a 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt
+@@ -72,6 +72,8 @@ import com.android.systemui.util.ui.stopAnimating
+ import com.android.systemui.util.ui.value
+ import com.google.android.msdl.data.model.MSDLToken
+ import com.google.android.msdl.domain.MSDLPlayer
++import androidx.constraintlayout.widget.ConstraintHelper
++import kotlin.math.max
+ import kotlin.math.min
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.DisposableHandle
+@@ -462,6 +464,42 @@ object KeyguardRootViewBinder {
+             if (calculatedMinViewY != burnInParams.value.minViewY()) {
+                 burnInParams.update { current -> current.copy(minViewY = { calculatedMinViewY }) }
+             }
++
++            // Bounds of the content that burn-in translation moves on AOD.
++            var burnInTop = Int.MAX_VALUE
++            var burnInBottom = Int.MIN_VALUE
++            val burnInViews =
++                ((childViews[burnInLayerId] as? ConstraintHelper)
++                    ?.referencedIds
++                    // The 1 px anchor at the bottom of the screen is not content.
++                    ?.filter { it != R.id.burn_in_layer_empty_view }
++                    ?.mapNotNull {
++                    view.findViewById<View>(it)
++                } ?: emptyList()) +
++                    listOfNotNull(
++                        childViews[sliceViewId],
++                        childViews[largeClockId],
++                        childViews[largeClockDateId],
++                        childViews[aodPromotedNotificationId],
++                        childViews[aodNotificationIconContainerId],
++                    )
++            for (burnInView in burnInViews) {
++                if (isUserVisible(burnInView)) {
++                    burnInTop = min(burnInTop, burnInView.top)
++                    burnInBottom = max(burnInBottom, burnInView.bottom)
++                }
++            }
++            if (
++                burnInTop != burnInParams.value.minBurnInViewY() ||
++                    burnInBottom != burnInParams.value.maxBurnInViewY()
++            ) {
++                burnInParams.update { current ->
++                    current.copy(
++                        minBurnInViewY = { burnInTop },
++                        maxBurnInViewY = { burnInBottom },
++                    )
++                }
++            }
+         }
+ 
+         private fun isUserVisible(view: View): Boolean {
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt
+index c689f76f3d158b120d521654ce425b60720bb3ee..6c81e5afbf17eb5c4cb7405474e72ec57773c7bc 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.systemui.keyguard.ui.viewmodel
+ 
++import android.content.Context
+ import android.util.Log
+ import android.util.MathUtils
+ import androidx.compose.runtime.getValue
+@@ -41,6 +42,7 @@ import dagger.assisted.AssistedFactory
+ import dagger.assisted.AssistedInject
+ import javax.inject.Inject
+ import kotlin.math.max
++import kotlin.math.min
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.ExperimentalCoroutinesApi
+ import kotlinx.coroutines.flow.Flow
+@@ -75,6 +77,7 @@ constructor(
+     private val aodToLockscreenTransitionViewModel: AodToLockscreenTransitionViewModel,
+     private val occludedToLockscreenTransitionViewModel: OccludedToLockscreenTransitionViewModel,
+     private val keyguardClockViewModel: KeyguardClockViewModel,
++    @ShadeDisplayAware private val context: Context,
+ ) {
+     private val TAG = "AodBurnInViewModel"
+     private val burnInParams = MutableStateFlow(BurnInParameters())
+@@ -204,11 +207,12 @@ constructor(
+                     }
+                 }
+                 .map { Interpolators.FAST_OUT_SLOW_IN.getInterpolation(it.value) },
+-            burnInInteractor.burnIn(
+-                xDimenResourceId = R.dimen.burn_in_prevention_offset_x,
+-                yDimenResourceId = R.dimen.burn_in_prevention_offset_y,
+-            ),
++            burnInSource(params),
+         ) { interpolated, burnIn ->
++            if (interpolated == 0f) {
++                // Out of AOD: the next AOD session sweeps from the laid-out position again.
++                sweepStartMs = 0L
++            }
+             val useAltAod =
+                 keyguardClockViewModel.currentClock.value
+                     ?.config
+@@ -227,6 +231,68 @@ constructor(
+             )
+         }
+     }
++    private var sweepStartMs = 0L
++
++    /**
++     * Burn-in movement for AOD. When the device sets an AOD sweep area, use the Motorola-style
++     * sweep: on every time tick the AOD content moves [R.dimen.aod_burn_in_sweep_step] px, up to
++     * the top of the area, down to the bottom and back, plus a random horizontal step. This keeps
++     * the content inside a panel AOD window and spreads wear over the whole area. Otherwise use
++     * the default AOSP offsets.
++     */
++    private fun burnInSource(params: BurnInParameters): Flow<BurnInModel> {
++        val res = context.resources
++        val areaTop = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_top)
++        val areaBottom = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_bottom)
++        val step = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_step)
++        if (areaBottom <= areaTop || step <= 0) {
++            return burnInInteractor.burnIn(
++                xDimenResourceId = R.dimen.burn_in_prevention_offset_x,
++                yDimenResourceId = R.dimen.burn_in_prevention_offset_y,
++            )
++        }
++        val xStep = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_x)
++        return keyguardInteractor.dozeTimeTick.map {
++            sweep(params, areaTop, areaBottom, step, xStep)
++        }
++    }
++
++    private fun sweep(
++        params: BurnInParameters,
++        areaTop: Int,
++        areaBottom: Int,
++        step: Int,
++        xStep: Int,
++    ): BurnInModel {
++        val now = System.currentTimeMillis()
++        if (sweepStartMs == 0L) sweepStartMs = now
++        val translationX = intArrayOf(-xStep, 0, xStep).random()
++        val contentTop = params.minBurnInViewY()
++        val contentBottom = params.maxBurnInViewY()
++        if (contentTop == Int.MAX_VALUE || contentBottom <= contentTop) {
++            return BurnInModel(translationX = translationX)
++        }
++        // Offsets that keep the content inside the area: lo moves it to the top, hi to the bottom.
++        val lo = areaTop - contentTop
++        val hi = areaBottom - contentBottom
++        val span = hi - lo
++        if (span <= 0) {
++            // Taller than the area: centre it and only move horizontally.
++            return BurnInModel(translationX = translationX, translationY = (lo + hi) / 2)
++        }
++        // Start from the laid-out position (clamped into the area), go up to the top, down to
++        // the bottom and back: a triangle wave of period 2 * span, step px per minute.
++        val start = min(max(0, lo), hi)
++        val cycleMs = 2L * span * MILLIS_PER_MINUTE / step
++        val moved = ((now - sweepStartMs) % cycleMs) * step / MILLIS_PER_MINUTE
++        val phase = (span - (start - lo) + moved) % (2L * span)
++        val y = lo + kotlin.math.abs(span - phase).toInt()
++        return BurnInModel(translationX = translationX, translationY = y)
++    }
++
++    private companion object {
++        const val MILLIS_PER_MINUTE = 60_000L
++    }
+ }
+ 
+ class BurnInMovementState
+@@ -254,6 +320,10 @@ data class BurnInParameters(
+     val topInset: () -> Int = { 0 },
+     /** The min y-value of the visible elements on lockscreen */
+     val minViewY: () -> Int = { Int.MAX_VALUE },
++    /** The laid-out top of the content that moves for burn-in on AOD */
++    val minBurnInViewY: () -> Int = { Int.MAX_VALUE },
++    /** The laid-out bottom of the content that moves for burn-in on AOD */
++    val maxBurnInViewY: () -> Int = { Int.MIN_VALUE },
+     /** The current y translation of the view */
+     val translationY: () -> Float? = { null },
+     /** The current x translation of the view */
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt
+index 7d7640870bd502c53bd8a7cafefe0900c50344c6..d76c4386aafd88b5d974e2f8440025b39bccb65f 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt
+@@ -57,6 +57,10 @@ constructor(
+     @Main private val mainDispatcher: CoroutineDispatcher,
+ ) {
+ 
++    /** Progress of the transition to AOD, 1 while on AOD. */
++    val aodTransition: Flow<Float> =
++        keyguardTransitionInteractor.transitionValue(KeyguardState.AOD)
++
+     /** Notifies when a new configuration is set */
+     val configurationChange: Flow<Unit> = configurationInteractor.onAnyConfigurationChange
+ 
+diff --git a/services/core/java/com/android/server/am/ContentProviderHelper.java b/services/core/java/com/android/server/am/ContentProviderHelper.java
+index d1a83e23e93dc209aa3748a3f926135369608903..d04f7b90fbc94f8c188651b12172adfb09cb00ab 100644
+--- a/services/core/java/com/android/server/am/ContentProviderHelper.java
++++ b/services/core/java/com/android/server/am/ContentProviderHelper.java
+@@ -364,6 +364,14 @@ public class ContentProviderHelper {
+                         conn = null;
+                         dyingProc = cpr.mProc;
+                     } else {
++                        // A cached Photos client can acquire the existing OEM provider
++                        // without raising its oom_adj. Thaw before the first sync query,
++                        // after the usual permission, connection and liveness checks.
++                        if ("com.motorola.camera5.provider.photos.specialtype".equals(name)
++                                && "com.motorola.camera5".equals(cpi.packageName)
++                                && "com.google.android.apps.photos".equals(callingPackage)) {
++                            mService.unfreezeTemporarily(cpr.mProc, OOM_ADJ_REASON_GET_PROVIDER);
++                        }
+                         cpr.mProc.setVerifiedAdj(cpr.mProc.getSetAdj());
+                         FrameworkStatsLog.write(
+                                 PROVIDER_ACQUISITION_EVENT_REPORTED,
+diff --git a/services/core/java/com/android/server/audio/AudioService.java b/services/core/java/com/android/server/audio/AudioService.java
+index 8bd489ad8189bf72e9aaad342a06eab23b2fde4f..20f851d8acdbb938ea0f193d90a28f533e837380 100644
+--- a/services/core/java/com/android/server/audio/AudioService.java
++++ b/services/core/java/com/android/server/audio/AudioService.java
+@@ -6630,6 +6630,21 @@ public class AudioService extends IAudioService.Stub
+         return (getVssForStreamOrDefault(streamType).getMaxIndex() + 5) / 10;
+     }
+ 
++    /**
++     * Motorola extension: maximum music index including any speaker volume boost.
++     * Scout has no additional boost steps.
++     */
++    @Override
++    public int getStreamMaxVolumeBoost(int streamType) {
++        return streamType == AudioManager.STREAM_MUSIC ? getStreamMaxVolume(streamType) : -1;
++    }
++
++    /** Motorola extension: the stream that volume keys would currently control. */
++    @Override
++    public int getActiveStreamType() {
++        return getActiveStreamType(AudioManager.USE_DEFAULT_STREAM_TYPE);
++    }
++
+     /** @see AudioManager#getStreamMinVolumeInt(int)
+      * Part of service interface, check permissions here */
+     public int getStreamMinVolume(int streamType) {
+diff --git a/services/core/java/com/android/server/audio/BtHelper.java b/services/core/java/com/android/server/audio/BtHelper.java
+index b104fc01ce9852207e8aaa394a4c28c9603978b4..379437cac2bb405d6e278fbd4f520a28df173768 100644
+--- a/services/core/java/com/android/server/audio/BtHelper.java
++++ b/services/core/java/com/android/server/audio/BtHelper.java
+@@ -58,6 +58,7 @@ import android.media.BluetoothProfileConnectionInfo;
+ import android.os.Binder;
+ import android.os.Bundle;
+ import android.os.Process;
++import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.text.TextUtils;
+ import android.util.IntArray;
+@@ -912,6 +913,19 @@ public class BtHelper {
+         }
+         Pair<Integer, Boolean> codecAndChanged =
+                 getCodec(device, profile);
++        if (profile == BluetoothProfile.A2DP
++                && SystemProperties.getBoolean("bluetooth.a2dp_offload.speakers_only", false)
++                && SystemProperties.getBoolean("ro.bluetooth.a2dp_offload.supported", false)
++                && !SystemProperties.getBoolean("persist.bluetooth.a2dp_offload.disabled", false)) {
++            BluetoothClass deviceClass = device.getBluetoothClass();
++            if (deviceClass == null
++                    || deviceClass.getDeviceClass()
++                            != BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER) {
++                // Scout's primary A2DP ports match SBC and AAC. PCM selects the Bluetooth
++                // module for peers that must keep the software encoder and spatializer.
++                return new Pair<>(AudioSystem.AUDIO_FORMAT_PCM_16_BIT, codecAndChanged.second);
++            }
++        }
+         if (codecAndChanged.first == AudioSystem.AUDIO_FORMAT_DEFAULT) {
+             AudioService.sDeviceLogger.enqueue(new EventLogger.StringEvent(
+                     "getCodec DEFAULT from " + source + " fallback to "
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java
+index 0d4dac0899078fd0c291f2b92b474dcefd970746..d38390ad01728b1bcd1be0b44fa18f2449f8d8d4 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java
+@@ -71,4 +71,15 @@ public class AidlSession {
+     public boolean hasContextMethods() {
+         return mHalInterfaceVersion >= 2;
+     }
++
++    /**
++     * If pointer down/up should use the *WithContext variants. Some vendor HALs (e.g. Goodix
++     * optical sensors on Motorola devices) implement only the legacy pointer methods even at
++     * interface version 2+, so allow devices to opt out with
++     * ro.vendor.fingerprint.legacy_pointer_events=true.
++     */
++    public boolean hasContextPointerMethods() {
++        return hasContextMethods() && !android.os.SystemProperties.getBoolean(
++                "ro.vendor.fingerprint.legacy_pointer_events", false);
++    }
+ }
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+index cd864eb43e84d9b352c3446c4c21b37e245f4142..0d68f2565ee005f16709757141a3be98613a275e 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+@@ -366,7 +366,7 @@ public class FingerprintAuthenticationClient
+             mState = STATE_STARTED;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerDownWithContext(pc);
+             } else {
+                 session.getSession().onPointerDown(pc.pointerId, (int) pc.x, (int) pc.y, pc.minor,
+@@ -386,7 +386,7 @@ public class FingerprintAuthenticationClient
+             mState = STATE_STARTED_PAUSED_ATTEMPTED;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerUpWithContext(pc);
+             } else {
+                 session.getSession().onPointerUp(pc.pointerId);
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+index 776435d5abc892f0981c536177a777650c71f862..27bd74d0d125058bd21cb5a60cc079936ed58ccd 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+@@ -301,7 +301,7 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+             mIsPointerDown = true;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerDownWithContext(pc);
+             } else {
+                 session.getSession().onPointerDown(pc.pointerId, (int) pc.x, (int) pc.y, pc.minor,
+@@ -320,7 +320,7 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+             mIsPointerDown = false;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerUpWithContext(pc);
+             } else {
+                 session.getSession().onPointerUp(pc.pointerId);
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
+index 5c30a2fe24b5c769142930e142ba5e5db313a950..67ab9d257f79e3a160ca75f35d8a779082fe89fb 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
+@@ -51,6 +51,7 @@ import android.os.Handler;
+ import android.os.IBinder;
+ import android.os.RemoteException;
+ import android.os.ServiceManager;
++import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.util.Slog;
+@@ -761,9 +762,17 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+         return mFingerprintSensors.get(sensorId).getAuthenticatorIds().getOrDefault(userId, 0L);
+     }
+ 
++    private boolean shouldSuppressPointerEvents(int sensorId) {
++        final FingerprintSensorPropertiesInternal props =
++                mFingerprintSensors.get(sensorId).getSensorProperties();
++        // Some optical HALs still need framework pointer events after display illumination.
++        return props.halHandlesDisplayTouches && !(props.isOpticalUdfps()
++                && SystemProperties.getBoolean("ro.vendor.fingerprint.legacy_pointer_events", false));
++    }
++
+     @Override
+     public void onPointerDown(long requestId, int sensorId, PointerContext pc) {
+-        if (mFingerprintSensors.get(sensorId).getSensorProperties().halHandlesDisplayTouches) {
++        if (shouldSuppressPointerEvents(sensorId)) {
+             return;
+         }
+         mFingerprintSensors.get(sensorId).getScheduler().getCurrentClientIfMatches(
+@@ -778,7 +787,7 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+ 
+     @Override
+     public void onPointerUp(long requestId, int sensorId, PointerContext pc) {
+-        if (mFingerprintSensors.get(sensorId).getSensorProperties().halHandlesDisplayTouches) {
++        if (shouldSuppressPointerEvents(sensorId)) {
+             return;
+         }
+         mFingerprintSensors.get(sensorId).getScheduler().getCurrentClientIfMatches(
+diff --git a/services/core/java/com/android/server/lights/LightsService.java b/services/core/java/com/android/server/lights/LightsService.java
+index a1365517e55c5d5e0ad8f257f125299899e36550..bf9f420e9a08c6a9b84bf735af6b2a3f195ac457 100644
+--- a/services/core/java/com/android/server/lights/LightsService.java
++++ b/services/core/java/com/android/server/lights/LightsService.java
+@@ -32,6 +32,7 @@ import android.hardware.lights.Light;
+ import android.hardware.lights.LightState;
+ import android.hardware.lights.MultiLightEffect;
+ import android.os.Binder;
++import android.os.Build;
+ import android.os.Handler;
+ import android.os.IBinder;
+ import android.os.Looper;
+@@ -920,6 +921,11 @@ public class LightsService extends SystemService {
+                 Flags.enableLightAnimations() && mVintfLights.get().getInterfaceVersion() >= 3;
+ 
+             for (HwLight hwLight : mVintfLights.get().getLights()) {
++                // Scout's vendor HAL advertises a button backlight with no LED node.
++                // Leave it absent so power policy skips writes and button timeouts.
++                if (hwLight.type == LightType.BUTTONS && "scout".equals(Build.DEVICE)) {
++                    continue;
++                }
+                 mLightsById.put(hwLight.id, new LightImpl(context, hwLight));
+             }
+         } catch (RemoteException ex) {
+diff --git a/services/core/java/com/android/server/lineage/display/DisplayHardwareController.java b/services/core/java/com/android/server/lineage/display/DisplayHardwareController.java
+index 830a37f33f0b3b9635b24a09bbce8c2bb5213677..51c3f47d20efea7a2fb06e3916b61ecf8037d041 100644
+--- a/services/core/java/com/android/server/lineage/display/DisplayHardwareController.java
++++ b/services/core/java/com/android/server/lineage/display/DisplayHardwareController.java
+@@ -221,6 +221,9 @@ public class DisplayHardwareController extends LiveDisplayFeature {
+                 updateColorAdjustment();
+             }
+         }
++        if (isScreenOn()) {
++            updateAntiFlicker();
++        }
+     }
+ 
+     @Override
+diff --git a/services/core/java/com/android/server/lineage/health/ChargingControlController.java b/services/core/java/com/android/server/lineage/health/ChargingControlController.java
+index bb198beab26d774801d964eb1ae0a4b795761adc..ba066586c4a9a8e5b35233879528a688be6b45cc 100644
+--- a/services/core/java/com/android/server/lineage/health/ChargingControlController.java
++++ b/services/core/java/com/android/server/lineage/health/ChargingControlController.java
+@@ -17,6 +17,8 @@ import android.content.IntentFilter;
+ import android.net.Uri;
+ import android.os.BatteryManager;
+ import android.os.Handler;
++import android.os.IBinder;
++import android.os.IServiceCallback;
+ import android.os.RemoteException;
+ import android.os.ServiceManager;
+ import android.text.format.DateUtils;
+@@ -40,7 +42,13 @@ import static com.android.internal.lineage.health.HealthInterface.MODE_MANUAL;
+ import static com.android.internal.lineage.health.HealthInterface.MODE_LIMIT;
+ 
+ public class ChargingControlController extends LineageHealthFeature {
+-    private final IChargingControl mChargingControl;
++    private volatile IChargingControl mChargingControl;
++    private long mNextBoundary;
++    private boolean mPlugged;
++    private final AlarmManager.OnAlarmListener mBoundary = () -> {
++        mNextBoundary = 0;
++        updateChargeControl();
++    };
+     private final ContentResolver mContentResolver;
+     private ChargingControlNotification mChargingNotification;
+     private LineageHealthBatteryBroadcastReceiver mBattReceiver;
+@@ -103,7 +111,11 @@ public class ChargingControlController extends LineageHealthFeature {
+         mDefaultLimit = mContext.getResources().getInteger(
+                 R.integer.config_defaultChargingControlLimit);
+ 
+-        // Set up charging control providers
++        bindProviders(mChargingControl);
++    }
++
++    private void bindProviders(IChargingControl service) {
++        mChargingControl = service;
+         mDeadline = new Deadline(mChargingControl, mContext);
+         mLimit = new Limit(mChargingControl, mContext);
+         mToggle = new Toggle(mChargingControl, mContext);
+@@ -117,7 +129,9 @@ public class ChargingControlController extends LineageHealthFeature {
+             } else if (mDeadline.isSupported()) {
+                 mCurrentProvider = mDeadline;
+             } else {
+-                Log.wtf(TAG, "No charging control provider is supported");
++                // A replacement service may die while its capabilities are queried.
++                Log.e(TAG, "No charging control provider is available");
++                mCurrentProvider = mLimit;
+             }
+         }
+     }
+@@ -148,12 +162,12 @@ public class ChargingControlController extends LineageHealthFeature {
+             return false;
+         }
+ 
+-        mCurrentProvider = getProviderForMode(mode);
+-
+-        if (mCurrentProvider == null) {
++        ChargingControlProvider provider = getProviderForMode(mode);
++        if (provider == null) {
+             return false;
+         }
+ 
++        mCurrentProvider = provider;
+         putInt(Settings.System.CHARGING_CONTROL_MODE, mode);
+         return true;
+     }
+@@ -238,6 +252,7 @@ public class ChargingControlController extends LineageHealthFeature {
+     private void updateBatteryInfo(Intent intent) {
+         int battStatus = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+         int battPlugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
++        mPlugged = battPlugged != 0;
+         if (battStatus == BatteryManager.BATTERY_STATUS_FULL) {
+             mIsControlCancelledOnce = false;
+         }
+@@ -272,6 +287,42 @@ public class ChargingControlController extends LineageHealthFeature {
+             return;
+         }
+ 
++        // Reconcile persisted settings when init replaces the HAL process.
++        try {
++            ServiceManager.registerForNotifications(IChargingControl.DESCRIPTOR + "/default",
++                    new IServiceCallback.Stub() {
++                        @Override
++                        public void onRegistration(String name, IBinder binder) {
++                            mHandler.post(() -> {
++                                if (binder == mChargingControl.asBinder() || !binder.isBinderAlive()) {
++                                    return;
++                                }
++                                bindProviders(IChargingControl.Stub.asInterface(binder));
++                                if (isEnabled() && !mIsControlCancelledOnce) {
++                                    // Let disable() release a previous hold even
++                                    // if the alarm disappeared during restart.
++                                    mCurrentProvider.enable();
++                                } else {
++                                    mCurrentProvider.reset();
++                                }
++                                updateBatteryInfo();
++                                updateChargeControl();
++                            });
++                        }
++                    });
++        } catch (RemoteException e) {
++            Log.e(TAG, "Could not observe charging HAL restarts", e);
++        }
++
++        // Battery monitoring stops while disabled. A failed reset gets
++        // another opportunity on cable insertion without a timer.
++        mContext.registerReceiver(new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                mLimit.retryPendingReset();
++            }
++        }, new IntentFilter(Intent.ACTION_POWER_CONNECTED), null, mHandler);
++
+         // Register setting observer
+         registerSettings(MODE_URI, LIMIT_URI, ENABLED_URI, START_TIME_URI, TARGET_TIME_URI);
+ 
+@@ -282,7 +333,8 @@ public class ChargingControlController extends LineageHealthFeature {
+         try {
+             return isSupported() && (mChargingControl.getSupportedMode() & mode) != 0;
+         } catch (RemoteException e) {
+-            throw new RuntimeException(e);
++            Log.w(TAG, "Charging HAL unavailable", e);
++            return false;
+         }
+     }
+ 
+@@ -294,6 +346,11 @@ public class ChargingControlController extends LineageHealthFeature {
+     }
+ 
+     protected void setChargingCancelledOnce() {
++        mHandler.post(this::cancelOnceOnHandler);
++    }
++
++    private void cancelOnceOnHandler() {
++        scheduleBoundary(0);
+         mIsControlCancelledOnce = true;
+ 
+         if (mCurrentProvider.requiresBatteryLevelMonitoring()) {
+@@ -309,7 +366,7 @@ public class ChargingControlController extends LineageHealthFeature {
+                     resetInternalState();
+                     mContext.unregisterReceiver(this);
+                 }
+-            }, disconnectFilter);
++            }, disconnectFilter, null, mHandler);
+         }
+ 
+         mCurrentProvider.disable();
+@@ -323,7 +380,7 @@ public class ChargingControlController extends LineageHealthFeature {
+              mContext.unregisterReceiver(mBattReceiver);
+         }
+         IntentFilter battFilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+-        mContext.registerReceiver(mBattReceiver, battFilter);
++        mContext.registerReceiver(mBattReceiver, battFilter, null, mHandler);
+     }
+ 
+     private void onPowerDisconnected() {
+@@ -404,8 +461,21 @@ public class ChargingControlController extends LineageHealthFeature {
+         return new ChargeTime(startTime, targetTime);
+     }
+ 
++    // A suspended battery may not generate a broadcast at the top-up time.
++    private void scheduleBoundary(long when) {
++        if (when == mNextBoundary) return;
++        AlarmManager alarms = mContext.getSystemService(AlarmManager.class);
++        if (alarms == null) return;
++        if (mNextBoundary != 0) alarms.cancel(mBoundary);
++        mNextBoundary = when;
++        if (when != 0) {
++            alarms.setExact(AlarmManager.RTC_WAKEUP, when, TAG, mBoundary, mHandler);
++        }
++    }
++
+     protected void updateChargeControl() {
+         if (!isEnabled() || mIsControlCancelledOnce || !mIsPowerConnected) {
++            scheduleBoundary(0);
+             mCurrentProvider.disable();
+             mChargingNotification.cancel();
+             return;
+@@ -414,15 +484,40 @@ public class ChargingControlController extends LineageHealthFeature {
+         int mode = getMode();
+         int limit = getLimit();
+ 
+-        mCurrentProvider.enable();
++        try {
++            updateProvider(mode, limit);
++        } catch (RuntimeException e) {
++            // A provider that cannot handle the stored mode must not crash system_server.
++            scheduleBoundary(0);
++            Log.e(TAG, "Charging control update failed for mode " + mode, e);
++            mCurrentProvider.disable();
++            mChargingNotification.cancel();
++        }
++    }
+ 
++    private void updateProvider(int mode, int limit) {
+         if (mode == MODE_LIMIT) {
++            scheduleBoundary(0);
++            mCurrentProvider.enable();
+             if (mCurrentProvider.update(mBatteryPct, limit)) {
+                 mChargingNotification.post(limit, mBatteryPct >= limit);
++            } else {
++                mChargingNotification.cancel();
+             }
+         } else {
+             ChargeTime chargeTime = getChargeTime();
+-            if (chargeTime != null) {
++            if (chargeTime == null) {
++                scheduleBoundary(0);
++                // Removing the alarm invalidates any hold from the old window.
++                mCurrentProvider.disable();
++                mChargingNotification.cancel();
++            } else {
++                mCurrentProvider.enable();
++                long now = System.currentTimeMillis();
++                long start = chargeTime.getStartTime();
++                long topUp = chargeTime.getTargetTime() - Limit.TOP_UP_MS;
++                scheduleBoundary(mPlugged && mCurrentProvider == mLimit && now < topUp
++                        ? (now < start ? start : topUp) : 0);
+                 if (mCurrentProvider.update(mBatteryPct, chargeTime.getStartTime(),
+                         chargeTime.getTargetTime(), mode)) {
+                     mChargingNotification.post(chargeTime.getTargetTime(),
+@@ -444,7 +539,8 @@ public class ChargingControlController extends LineageHealthFeature {
+                         updateChargeControl();
+                     }
+                 };
+-                mContext.registerReceiver(mAlarmBroadcastReceiver, alarmChangedFilter);
++                mContext.registerReceiver(mAlarmBroadcastReceiver, alarmChangedFilter,
++                        null, mHandler);
+             }
+         } else {
+             if (mAlarmBroadcastReceiver != null) {
+@@ -477,7 +573,7 @@ public class ChargingControlController extends LineageHealthFeature {
+                     mContext.unregisterReceiver(mBattReceiver);
+                 }
+                 IntentFilter battFilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+-                mContext.registerReceiver(mBattReceiver, battFilter);
++                mContext.registerReceiver(mBattReceiver, battFilter, null, mHandler);
+                 Log.i(TAG, "Enabled charging control, start monitoring battery");
+             } else {
+                 if (mBattReceiver != null) {
+diff --git a/services/core/java/com/android/server/lineage/health/ccprovider/ChargingControlProvider.java b/services/core/java/com/android/server/lineage/health/ccprovider/ChargingControlProvider.java
+index 5f9cde944586072f69fe7ee6c841466301fbdf21..5146b00be00051773c09efdc929e0b529e69db1f 100644
+--- a/services/core/java/com/android/server/lineage/health/ccprovider/ChargingControlProvider.java
++++ b/services/core/java/com/android/server/lineage/health/ccprovider/ChargingControlProvider.java
+@@ -86,7 +86,8 @@ public abstract class ChargingControlProvider {
+      * @return Whether a notification should be posted
+      */
+     protected boolean onBatteryChanged(float currentPct, int targetPct) {
+-        throw new RuntimeException("Unsupported operation");
++        Log.e(TAG, getClass().getSimpleName() + " does not support limit mode");
++        return false;
+     }
+ 
+     /**
+@@ -104,7 +105,8 @@ public abstract class ChargingControlProvider {
+      */
+     protected boolean onBatteryChanged(float batteryPct, long startTime, long targetTime,
+             int configMode) {
+-        throw new RuntimeException("Unsupported operation");
++        Log.e(TAG, getClass().getSimpleName() + " does not support scheduled modes");
++        return false;
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/lineage/health/ccprovider/Limit.java b/services/core/java/com/android/server/lineage/health/ccprovider/Limit.java
+index 964f2dc8674c7e823c994e03e050d91796ede447..ec612507ed6752dc2feefaf46f07a987013f951f 100644
+--- a/services/core/java/com/android/server/lineage/health/ccprovider/Limit.java
++++ b/services/core/java/com/android/server/lineage/health/ccprovider/Limit.java
+@@ -10,6 +10,8 @@ import static com.android.internal.lineage.health.HealthInterface.MODE_LIMIT;
+ import static com.android.internal.lineage.health.HealthInterface.MODE_MANUAL;
+ 
+ import android.content.Context;
++import android.provider.Settings;
++import android.text.format.DateUtils;
+ import android.util.Log;
+ 
+ import com.android.internal.R;
+@@ -22,6 +24,7 @@ import java.io.PrintWriter;
+ 
+ public class Limit extends ChargingControlProvider {
+     protected final int mChargingLimitMargin;
++    private boolean mResetPending;
+ 
+     public Limit(IChargingControl chargingControl, Context context) {
+         super(context, chargingControl);
+@@ -40,12 +43,35 @@ public class Limit extends ChargingControlProvider {
+     @Override
+     protected boolean onBatteryChanged(float currentPct, int targetPct) {
+         Log.i(TAG, "Current battery level: " + currentPct + ", target: " + targetPct);
+-        return setChargingLimit(targetPct);
++        return setChargingLimit(targetPct, false);
+     }
+ 
++    /**
++     * Scheduled modes on limit-only hardware: inside the window, hold the battery at the
++     * configured limit, then let it charge to full for the last {@link #TOP_UP_MS} before the
++     * target time; outside the window charge normally.
++     */
++    @Override
++    protected boolean onBatteryChanged(float batteryPct, long startTime, long targetTime,
++            int configMode) {
++        if (configMode != MODE_AUTO && configMode != MODE_MANUAL) {
++            Log.e(TAG, "onBatteryChanged called with unsupported mode: " + configMode);
++            return false;
++        }
++        final long now = System.currentTimeMillis();
++        final boolean hold = now >= startTime && now < targetTime - TOP_UP_MS;
++        final int limit = hold ? Settings.System.getInt(mContext.getContentResolver(),
++                Settings.System.CHARGING_CONTROL_LIMIT, 80) : 100;
++        Log.i(TAG, "Scheduled limit: " + limit + " (battery " + batteryPct + ")");
++        return setChargingLimit(limit, false);
++    }
++
++    public static final long TOP_UP_MS = DateUtils.HOUR_IN_MILLIS;
++
+     @Override
+     protected void onEnabled() {
+-        onReset();
++        // The first update reconciles the pair. Rebinding the HAL must
++        // preserve an existing hold inside an unchanged recharge window.
+     }
+ 
+     @Override
+@@ -55,21 +81,32 @@ public class Limit extends ChargingControlProvider {
+ 
+     @Override
+     protected void onReset() {
+-        setChargingLimit(100);
++        // Force the transition even when a legacy 0/100 pair looks disabled.
++        mResetPending = !setChargingLimit(100, true);
+     }
+ 
+-    private boolean setChargingLimit(int targetPct) {
+-        try {
+-            if (mChargingControl.getChargingLimit().max != targetPct) {
+-                ChargingLimitInfo limit = new ChargingLimitInfo();
+-                if (targetPct == 100) {
+-                    limit.min = 0;
+-                } else {
+-                    limit.min = targetPct - mChargingLimitMargin;
+-                }
+-                limit.max = targetPct;
+-                mChargingControl.setChargingLimit(limit);
++    public void retryPendingReset() {
++        if (mResetPending && !isEnabled()) onReset();
++    }
++
++    private boolean setChargingLimit(int targetPct, boolean force) {
++        mResetPending = false;
++        // Restrict the adaptive charge window to the supported Scout range.
++        if (targetPct < 70 || targetPct > 100) targetPct = 100;
++        ChargingLimitInfo limit = new ChargingLimitInfo();
++        limit.min = targetPct == 100 ? 0
++                : Math.max(1, targetPct - Math.max(1, mChargingLimitMargin));
++        limit.max = targetPct;
++        if (!force) {
++            try {
++                ChargingLimitInfo current = mChargingControl.getChargingLimit();
++                if (current.min == limit.min && current.max == limit.max) return true;
++            } catch (Exception e) {
++                Log.w(TAG, "Cannot read limits, attempting explicit update", e);
+             }
++        }
++        try {
++            mChargingControl.setChargingLimit(limit);
+             return true;
+         } catch (Exception e) {
+             Log.e(TAG, "Failed to set charging limit", e);
+diff --git a/services/core/java/com/android/server/vibrator/VibrationStepConductor.java b/services/core/java/com/android/server/vibrator/VibrationStepConductor.java
+index 924b798511ce3984af5fa40e0e918eda44375ada..372bde825e6e76eede460382a7b7dc1d2309e905 100644
+--- a/services/core/java/com/android/server/vibrator/VibrationStepConductor.java
++++ b/services/core/java/com/android/server/vibrator/VibrationStepConductor.java
+@@ -187,14 +187,15 @@ final class VibrationStepConductor {
+ 
+         waitForVibrationParamsIfRequired();
+ 
+-        // Scale resolves the default amplitudes from the effect before scaling them.
+-        mVibration.scaleEffects(mVibrationScaler);
+-
+         if (!mVibration.adaptToDevice(mDeviceAdapter)) {
+             // Unable to adapt vibration effect for playback. This likely indicates the presence
+             // of unsupported segments. The original effect will be ignored.
+             return false;
+         }
++        // Adaptation can insert fallback effects (for example, replacing an unsupported
++        // prebaked effect). Scale after adaptation so those newly inserted segments also have
++        // default amplitudes resolved before they are sent to the HAL.
++        mVibration.scaleEffects(mVibrationScaler);
+         mNextSteps.offer(new StartCombinedVibrationStep(this, mVibration.getEffectToPlay()));
+         mPendingVibrateSteps++;
+         // Vibration will start playing in the Vibrator, following the effect timings and delays.

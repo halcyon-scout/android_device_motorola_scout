@@ -1,0 +1,125 @@
+Scout hardware support for Halcyon 17.0 / frameworks/native
+
+Base: halcyonproject/frameworks_native @ 358744f4f60ec813b114fb4dcdafa822b6961c7c
+Adapted from https://github.com/motorola-scout/android_scout_lineage_bringup/tree/8bcceeeb57d20e09dba957163dede9ac1d7223a4/patches/lineage-24.0
+  frameworks_native/0001-SurfaceFlinger-pass-through-DOZE-before-DOZE_SUSPEND.patch (Bhupendra Sharma)
+  frameworks_native/0002-SurfaceFlinger-hold-display-mode-changes-while-dozin.patch (Bhupendra Sharma)
+  frameworks_native/0003-libui-check-SMPTE-2094-50-support.patch (Scout ROM)
+
+diff --git a/libs/ui/Gralloc5.cpp b/libs/ui/Gralloc5.cpp
+index d4ec87d53536393def1a62aeba0148ffa7997435..bedde04b66a9c1ad133ab1d1ff5cc2bcc93da510 100644
+--- a/libs/ui/Gralloc5.cpp
++++ b/libs/ui/Gralloc5.cpp
+@@ -1046,6 +1046,28 @@ status_t Gralloc5Mapper::getStride(buffer_handle_t bufferHandle, uint32_t *outSt
+ 
+ status_t Gralloc5Mapper::getSmpte2094_50(
+         buffer_handle_t bufferHandle, std::optional<std::vector<uint8_t>>* outSmpte2094_50) const {
++    // The process-wide mapper is immutable. Avoid querying an unsupported
++    // optional HDR key on every frame. Fall back to probing if the capability
++    // list itself is unavailable or empty.
++    static const bool canRead = [mapper = mMapper] {
++        const AIMapper_MetadataTypeDescription* types = nullptr;
++        size_t count = 0;
++        if (mapper->v5.listSupportedMetadataTypes(&types, &count) != AIMAPPER_ERROR_NONE ||
++            !types || count == 0) {
++            return true;
++        }
++        for (size_t i = 0; i < count; ++i) {
++            const auto& type = types[i].metadataType;
++            if (types[i].isGettable && isStandardMetadata(type) &&
++                type.value == static_cast<int64_t>(StandardMetadataType::SMPTE2094_50)) {
++                return true;
++            }
++        }
++        return false;
++    }();
++    if (!canRead) {
++        return UNKNOWN_TRANSACTION;
++    }
+     auto value = getStandardMetadata<StandardMetadataType::SMPTE2094_50>(mMapper, bufferHandle);
+     if (value.has_value()) {
+         *outSmpte2094_50 = std::move(*value);
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index fa033b267071458696a2f79fce63c9b4ec0597e2..d8e1f7b342b6200a7243b412245143904ffb565a 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -595,6 +595,9 @@ SurfaceFlinger::SurfaceFlinger(Factory& factory) : SurfaceFlinger(factory, SkipI
+     mRefreshRateOverlayShowInMiddle =
+             property_get_bool("debug.sf.show_refresh_rate_overlay_in_middle", 0);
+ 
++    mForceDozeBeforeSuspend =
++            base::GetBoolProperty("debug.sf.force_set_doze_before_suspend"s, false);
++
+     if (base::GetBoolProperty("ro.debuggable", false) &&
+         base::GetBoolProperty("debug.sf.enable_transaction_tracing"s, true)) {
+         mTransactionTracing.emplace();
+@@ -1650,6 +1653,19 @@ void SurfaceFlinger::initiateDisplayModeChanges() {
+             continue;
+         }
+ 
++        // The doze panel mode cannot be retimed: a mode applied while dozing is recorded by the
++        // driver but the old timing comes back on wake, and nothing switches it again. Keep the
++        // request pending until the display is ON, so it is applied as a real switch.
++        if (mForceDozeBeforeSuspend) {
++            if (const auto display = getDisplayDeviceLocked(initialDisplayId)) {
++                const auto powerMode = display->getPowerMode();
++                if (powerMode == hal::PowerMode::DOZE ||
++                    powerMode == hal::PowerMode::DOZE_SUSPEND) {
++                    continue;
++                }
++            }
++        }
++
+         auto initialDesiredModeOpt = mDisplayModeController.getDesiredMode(initialDisplayId);
+ 
+         if (!initialDesiredModeOpt) {
+@@ -6645,6 +6661,36 @@ void SurfaceFlinger::setPowerMode(const sp<IBinder>& displayToken, int mode) {
+     const auto powerMode = static_cast<hal::PowerMode>(mode);
+     const char* whence = __func__;
+     SFTRACE_FORMAT("%s(%s)", whence, toString(powerMode).c_str());
++
++    // Some panels (MediaTek DSI video-mode panels with a command-mode doze) only switch into
++    // their self-refresh doze mode while the display pipe is running, and keep the last frame
++    // composed after that switch. Going straight from ON to DOZE_SUSPEND leaves the panel with
++    // no frame, so the always-on display goes blank. Pass through DOZE and compose one frame
++    // first.
++    if (powerMode == hal::PowerMode::DOZE_SUSPEND && mForceDozeBeforeSuspend) {
++        const bool fromOn =
++                mScheduler
++                        ->schedule([=, this]() FTL_FAKE_GUARD(kMainThreadContext) {
++                            const auto display = FTL_FAKE_GUARD(mStateLock,
++                                                                getDisplayDeviceLocked(
++                                                                        displayToken));
++                            return display && !display->isVirtual() &&
++                                    display->getPowerMode() == hal::PowerMode::ON;
++                        })
++                        .get();
++        if (fromOn) {
++            ALOGI("%s: forcing DOZE and one frame before DOZE_SUSPEND", whence);
++            setPowerMode(displayToken, static_cast<int>(hal::PowerMode::DOZE));
++            mScheduler
++                    ->schedule([this]() FTL_FAKE_GUARD(kMainThreadContext) {
++                        mVisibleRegionsDirty = true;
++                        scheduleRepaint();
++                    })
++                    .wait();
++            std::this_thread::sleep_for(100ms);
++        }
++    }
++
+     mPowerModeInProgressCount++;
+     auto future = mScheduler->schedule([=, this]() FTL_FAKE_GUARD(kMainThreadContext)
+                                                -> std::pair<ftl::Future<status_t>,
+diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
+index 9d8ef0345470fb6f9cd8b2644dcf525507f02976..7fd5cc8008428e2262777a237f3366bbab69e379 100644
+--- a/services/surfaceflinger/SurfaceFlinger.h
++++ b/services/surfaceflinger/SurfaceFlinger.h
+@@ -1683,6 +1683,8 @@ private:
+     std::atomic_bool mPowerModeChangeInProgress{false};
+     // Whether a display should be turned on when initialized
+     bool mSkipPowerOnForQuiescent;
++    // Go through DOZE (and compose a frame) before DOZE_SUSPEND when coming from ON.
++    bool mForceDozeBeforeSuspend = false;
+ 
+     // used for omitting vsync callbacks to apps when the display is not updatable
+     int mRefreshableDisplays GUARDED_BY(kMainThreadContext) = 0;

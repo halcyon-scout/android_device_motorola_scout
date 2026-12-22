@@ -1,0 +1,562 @@
+Scout hardware support for Halcyon 17.0 / packages/modules/Bluetooth
+
+Base: halcyonproject/packages_modules_Bluetooth @ 4c812038808f6a2bf2c17913fd3ccb6a1436f4e1
+Adapted from https://github.com/motorola-scout/android_scout_lineage_bringup/tree/8bcceeeb57d20e09dba957163dede9ac1d7223a4/patches/lineage-24.0
+  packages_modules_Bluetooth/0001-Bluetooth-connect-classic-HID-discovered-after-A2DP.patch (Bhupendra Sharma)
+  packages_modules_Bluetooth/0002-Bluetooth-retry-classic-HID-discovery-with-SDP-attri.patch (Bhupendra Sharma)
+  packages_modules_Bluetooth/0003-Bluetooth-retry-classic-HID-after-a-completed-SDP-mi.patch (Bhupendra Sharma)
+  packages_modules_Bluetooth/0004-Bluetooth-add-an-opt-in-LHDCv5-low-latency-trial.patch (Bhupendra Sharma)
+  packages_modules_Bluetooth/0005-Bluetooth-preserve-A2DP-software-encoding-for-non-speakers.patch (Bhupendra Sharma)
+
+Rebase speaker-only offload selection onto Halcyon codec initialization.
+
+diff --git a/android/app/src/com/android/bluetooth/btservice/AdapterService.java b/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+index 242cd8f1b27b5ebb40ef8899bf22f4b27fad2f01..1dfd935a5d5d766d45eb981301525fcc2d1dd594 100644
+--- a/android/app/src/com/android/bluetooth/btservice/AdapterService.java
++++ b/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+@@ -28,12 +28,14 @@ import static android.bluetooth.BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
+ import static android.bluetooth.BluetoothDevice.BOND_BONDED;
+ import static android.bluetooth.BluetoothDevice.BOND_BONDING;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_AUTO;
++import static android.bluetooth.BluetoothDevice.TRANSPORT_BREDR;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_LE;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_UNKNOWN;
+ import static android.bluetooth.BluetoothProfile.STATE_CONNECTED;
+ import static android.bluetooth.BluetoothProfile.STATE_CONNECTING;
++import static android.bluetooth.BluetoothProfile.STATE_DISCONNECTED;
+ import static android.bluetooth.BluetoothProfile.getProfileName;
+ import static android.bluetooth.BluetoothUtils.RemoteExceptionIgnoringConsumer;
+ import static android.bluetooth.BluetoothUtils.logRemoteException;
+@@ -4425,6 +4427,9 @@ public class AdapterService extends Service {
+      * for a given {@code transport}.
+      */
+     public void notifyAclDisconnected(BluetoothDevice device, int transport) {
++        if (transport == TRANSPORT_BREDR) {
++            getHidHostService().ifPresent(profile -> profile.endHidSdpRetrySession(device));
++        }
+         if (Flags.leHidConnectionPolicySuspend()) {
+             mAdapterSuspend.ifPresent(
+                     adapterSuspend -> adapterSuspend.aclDisconnected(device, transport));
+@@ -4456,6 +4461,9 @@ public class AdapterService extends Service {
+      */
+     public void handleProfileConnectionStateChange(
+             int profile, BluetoothDevice device, int fromState, int toState) {
++        if (profile == BluetoothProfile.A2DP && toState == STATE_DISCONNECTED) {
++            getHidHostService().ifPresent(hidHost -> hidHost.endHidSdpRetrySession(device));
++        }
+         mPhonePolicy.ifPresent(
+                 policy ->
+                         policy.profileConnectionStateChanged(profile, device, fromState, toState));
+@@ -4501,6 +4509,7 @@ public class AdapterService extends Service {
+     public void handleBondStateChanged(BluetoothDevice device, int fromState, int toState) {
+         handleBondStateChange(BluetoothProfile.HEADSET, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.A2DP, device, fromState, toState);
++        handleBondStateChange(BluetoothProfile.HID_HOST, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.LE_AUDIO, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.HEARING_AID, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.HAP_CLIENT, device, fromState, toState);
+@@ -5347,7 +5356,7 @@ public class AdapterService extends Service {
+      * @param transport the transport to check the connection for
+      * @return true if the device is connected to the given transport, false otherwise
+      */
+-    boolean isConnected(BluetoothDevice device, int transport) {
++    public boolean isConnected(BluetoothDevice device, int transport) {
+         DeviceProperties deviceProp = mRemoteDevices.getDeviceProperties(device);
+         return (deviceProp != null)
+                 && (deviceProp.getConnectionHandle(transport) != BluetoothDevice.ERROR);
+diff --git a/android/app/src/com/android/bluetooth/btservice/PhonePolicy.java b/android/app/src/com/android/bluetooth/btservice/PhonePolicy.java
+index b653cddf429b07161c76581cc96ab0aebfee768e..dcce05a29e1bc16c130529c25e95fac2d7fe45b8 100644
+--- a/android/app/src/com/android/bluetooth/btservice/PhonePolicy.java
++++ b/android/app/src/com/android/bluetooth/btservice/PhonePolicy.java
+@@ -321,6 +321,15 @@ public class PhonePolicy implements AdapterService.BluetoothStateCallback {
+             } else {
+                 mAdapterService.setProfileConnectionPolicy(
+                         device, BluetoothProfile.HID_HOST, CONNECTION_POLICY_ALLOWED);
++                // A headset can publish its classic HID service after A2DP has connected.
++                // At that point the profile connection callback may already have run.
++                if (Util.arrayContains(uuids, BluetoothUuid.HID)
++                        && mAdapterService.getBondState(device) == BluetoothDevice.BOND_BONDED
++                        && !mAdapterService.isQuietModeEnabled()
++                        && a2dp.isPresent()
++                        && a2dp.get().getConnectionState(device) == STATE_CONNECTED) {
++                    hidHost.get().connect(device);
++                }
+             }
+             MetricsLogger.getInstance()
+                     .count(
+diff --git a/android/app/src/com/android/bluetooth/hid/HidHostService.java b/android/app/src/com/android/bluetooth/hid/HidHostService.java
+index 3e1ae22fa23e80c5facc6b31501b5c756170711e..4353487b79f3236927cf5eaac0df2bf7782a8ddc 100644
+--- a/android/app/src/com/android/bluetooth/hid/HidHostService.java
++++ b/android/app/src/com/android/bluetooth/hid/HidHostService.java
+@@ -17,6 +17,7 @@
+ package com.android.bluetooth.hid;
+ 
+ import static android.Manifest.permission.BLUETOOTH_CONNECT;
++import static android.bluetooth.BluetoothDevice.BOND_BONDED;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_AUTO;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_BREDR;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_LE;
+@@ -24,6 +25,7 @@ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_UNKNOWN;
+ import static android.bluetooth.BluetoothProfile.STATE_CONNECTED;
++import static android.bluetooth.BluetoothProfile.STATE_CONNECTING;
+ import static android.bluetooth.BluetoothProfile.STATE_DISCONNECTED;
+ import static android.bluetooth.BluetoothProfile.STATE_DISCONNECTING;
+ 
+@@ -108,6 +110,10 @@ public class HidHostService extends ConnectableProfile {
+     private final Map<BluetoothDevice, InputDevice> mInputDevices =
+             Collections.synchronizedMap(new HashMap<>());
+ 
++    // Handler-owned. Keep the entry for this A2DP connection after the retry is used.
++    // A null value means there is no longer a callback to cancel.
++    private final Map<BluetoothDevice, Runnable> mHidSdpRetries = new HashMap<>();
++
+     private final HidHostNativeInterface mNativeInterface;
+ 
+     private static final int MESSAGE_CONNECT = 1;
+@@ -132,6 +138,11 @@ public class HidHostService extends ConnectableProfile {
+     public static final int STATE_ACCEPTING = STATE_DISCONNECTING + 1;
+ 
+     private static final int BTHH_ERR_TOD_UNSPT = 10; // Remote device not supported
++    // LINT.IfChange
++    private static final int BTHH_ERR_SDP_NO_HID_RECORD = 16;
++    // LINT.ThenChange(/system/include/hardware/bt_hh.h)
++
++    private static final long HID_SDP_RETRY_DELAY_MS = 4_000;
+ 
+     // LINT.IfChange
+     @VisibleForTesting static final int RECONNECT_ALLOWED = 0;
+@@ -170,6 +181,12 @@ public class HidHostService extends ConnectableProfile {
+     public void cleanup() {
+         Log.i(TAG, "cleanup()");
+ 
++        for (Runnable retry : mHidSdpRetries.values()) {
++            if (retry != null) {
++                mHandler.removeCallbacks(retry);
++            }
++        }
++        mHidSdpRetries.clear();
+         mNativeInterface.cleanup();
+ 
+         if (mInputDevices != null) {
+@@ -351,7 +368,7 @@ public class HidHostService extends ConnectableProfile {
+             Log.v(TAG, "handleMessage(): msg.what=" + msg.what);
+ 
+             switch (msg.what) {
+-                case MESSAGE_CONNECT -> handleMessageConnect(msg);
++                case MESSAGE_CONNECT -> handleMessageConnect((BluetoothDevice) msg.obj);
+                 case MESSAGE_DISCONNECT -> handleMessageDisconnect(msg);
+                 case MESSAGE_CONNECT_STATE_CHANGED -> handleMessageConnectStateChanged(msg);
+                 case MESSAGE_GET_PROTOCOL_MODE -> handleMessageGetProtocolMode(msg);
+@@ -432,6 +449,9 @@ public class HidHostService extends ConnectableProfile {
+         int transport = msg.arg1;
+ 
+         int prevTransport = getTransport(device);
++        if (prevTransport != transport) {
++            cancelHidSdpRetry(device);
++        }
+         Log.i(
+                 TAG,
+                 "handleMessageSetPreferredTransport: Transport changed"
+@@ -498,6 +518,7 @@ public class HidHostService extends ConnectableProfile {
+     private void handleMessageOnVirtualUnplug(Message msg) {
+         BluetoothDevice device = getAdapterService().getDeviceFromByte((byte[]) msg.obj);
+ 
++        cancelHidSdpRetry(device);
+         updateConnectionState(device, getTransport(device), STATE_DISCONNECTED);
+         mInputDevices.remove(device);
+ 
+@@ -662,6 +683,10 @@ public class HidHostService extends ConnectableProfile {
+                         + (" prevState=" + prevState)
+                         + (" status=" + status));
+ 
++        if (state == STATE_CONNECTED) {
++            cancelHidSdpRetry(device);
++        }
++
+         // Process connection
+         if (prevState == STATE_DISCONNECTED && state == STATE_CONNECTED) {
+             processConnection(device, transport);
+@@ -673,11 +698,79 @@ public class HidHostService extends ConnectableProfile {
+             reportedState = STATE_DISCONNECTED;
+         }
+         updateConnectionState(device, transport, reportedState);
++
++        if (transport == TRANSPORT_BREDR
++                && prevState == STATE_CONNECTING
++                && state == STATE_DISCONNECTED
++                && status == BTHH_ERR_SDP_NO_HID_RECORD) {
++            scheduleHidSdpRetry(device);
++        }
++    }
++
++    private boolean canRetryHidSdp(BluetoothDevice device) {
++        var adapter = getAdapterService();
++        return isAvailable()
++                && !adapter.isQuietModeEnabled()
++                && adapter.getBondState(device) == BOND_BONDED
++                && getConnectionPolicy(device) == CONNECTION_POLICY_ALLOWED
++                && getTransport(device) == TRANSPORT_BREDR
++                && getConnectionState(device) == STATE_DISCONNECTED
++                && adapter.isConnected(device, TRANSPORT_BREDR)
++                && adapter.getA2dpService()
++                        .map(a2dp -> a2dp.getConnectionState(device) == STATE_CONNECTED)
++                        .orElse(false);
++    }
++
++    private void scheduleHidSdpRetry(BluetoothDevice device) {
++        if (mHidSdpRetries.containsKey(device) || !canRetryHidSdp(device)) {
++            return;
++        }
++        Runnable retry =
++                () -> {
++                    mHidSdpRetries.put(device, null);
++                    if (!canRetryHidSdp(device)) {
++                        Log.d(TAG, "Skipping classic HID SDP retry for " + device);
++                        return;
++                    }
++                    Log.i(TAG, "Retrying classic HID connection for " + device);
++                    handleMessageConnect(device);
++                };
++        mHidSdpRetries.put(device, retry);
++        Log.i(
++                TAG,
++                "Scheduling classic HID SDP retry in " + HID_SDP_RETRY_DELAY_MS + " ms for " + device);
++        mHandler.postDelayed(retry, HID_SDP_RETRY_DELAY_MS);
++    }
++
++    private void cancelHidSdpRetry(BluetoothDevice device) {
++        Runnable retry = mHidSdpRetries.get(device);
++        if (retry != null) {
++            mHandler.removeCallbacks(retry);
++            mHidSdpRetries.put(device, null);
++            Log.d(TAG, "Cancelled classic HID SDP retry for " + device);
++        }
++    }
++
++    /** Cancel any pending retry and reset its budget when the audio connection or bond ends. */
++    public void endHidSdpRetrySession(BluetoothDevice device) {
++        mHandler.post(
++                () -> {
++                    cancelHidSdpRetry(device);
++                    mHidSdpRetries.remove(device);
++                });
++    }
++
++    @Override
++    public void handleBondStateChanged(BluetoothDevice device, int fromState, int toState) {
++        if (toState != BOND_BONDED) {
++            endHidSdpRetrySession(device);
++        }
+     }
+ 
+     private void handleMessageDisconnect(Message msg) {
+         BluetoothDevice device = (BluetoothDevice) msg.obj;
+         int connectionPolicy = msg.arg1;
++        cancelHidSdpRetry(device);
+ 
+         int reconnectPolicy = RECONNECT_ALLOWED;
+         if (connectionPolicy != CONNECTION_POLICY_ALLOWED) {
+@@ -686,8 +779,7 @@ public class HidHostService extends ConnectableProfile {
+         nativeDisconnect(device, getTransport(device), reconnectPolicy);
+     }
+ 
+-    private void handleMessageConnect(Message msg) {
+-        BluetoothDevice device = (BluetoothDevice) msg.obj;
++    private void handleMessageConnect(BluetoothDevice device) {
+         InputDevice inputDevice = getOrCreateInputDevice(device);
+ 
+         // Set default preferred transport to LE if the device supports both HID and Headtracker and
+@@ -912,6 +1004,7 @@ public class HidHostService extends ConnectableProfile {
+         Log.d(TAG, "setConnectionPolicy: device=" + device);
+ 
+         getAdapterService().setProfileConnectionPolicy(device, getProfileId(), connectionPolicy);
++        mHandler.post(() -> cancelHidSdpRetry(device));
+         Log.d(TAG, "Saved connectionPolicy=" + connectionPolicy + " for device=" + device);
+         if (connectionPolicy == CONNECTION_POLICY_ALLOWED) {
+             connect(device);
+diff --git a/system/audio_hal_interface/a2dp_encoding.h b/system/audio_hal_interface/a2dp_encoding.h
+index ac9091df471e9d6cf74f228f7e0a54b5535e793f..9f20fbfba5e77d6ae670df25dfe37e79e07c790d 100644
+--- a/system/audio_hal_interface/a2dp_encoding.h
++++ b/system/audio_hal_interface/a2dp_encoding.h
+@@ -84,6 +84,7 @@ struct ahal_codec_configuration {
+   int codec_bitrate;
+   uint8_t codec_specific_information_elements[AVDT_CODEC_SIZE];
+   btav_a2dp_codec_config_t codec_config;
++  bool force_software_encoding = false;
+ 
+   std::string ToString() const;
+ };
+diff --git a/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc b/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc
+index 08389c191acdf5b689e0f60b61f1bffa6bcafb89..989b2891a57a7141f61fdd806b2f39e76f74ef19 100644
+--- a/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc
++++ b/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc
+@@ -202,7 +202,7 @@ bool setup_codec(const ahal_codec_configuration& config) {
+     return false;
+   }
+ 
+-  if (provider::supports_codec(config.codec_config.codec_type)) {
++  if (!config.force_software_encoding && provider::supports_codec(config.codec_config.codec_type)) {
+     // The codec is supported in the provider info (AIDL v4).
+     // In this case, the codec is offloaded, and the configuration passed
+     // as A2dpStreamConfiguration to the UpdateAudioConfig() interface
+@@ -249,7 +249,7 @@ bool setup_codec(const ahal_codec_configuration& config) {
+ 
+   // Compute the codec configuration for the hardware encoding session and
+   // check if the parameters are supported.
+-  if (getHalCodecConfiguration(config, &codec_config)) {
++  if (!config.force_software_encoding && getHalCodecConfiguration(config, &codec_config)) {
+     if (!is_hal_offloading()) {
+       log::info("Switching BluetoothAudio HAL to Hardware");
+       end_session();
+diff --git a/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc b/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc
+index c3f4cf46bcf5fe03d80826a3081753aa2f08ce78..142d8db3668e2f16e72c18ac8cfccc5d28671978 100644
+--- a/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc
++++ b/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc
+@@ -308,7 +308,7 @@ bool setup_codec(const ::bluetooth::audio::a2dp::ahal_codec_configuration& confi
+ 
+   // Compute the codec configuration for the hardware encoding session and
+   // check if the parameters are supported.
+-  if (codec::getHalCodecConfiguration(config, &codec_config)) {
++  if (!config.force_software_encoding && codec::getHalCodecConfiguration(config, &codec_config)) {
+     if (!is_hal_2_0_offloading()) {
+       log::info("Switching BluetoothAudio HAL to Hardware");
+       end_session();
+diff --git a/system/bta/hh/bta_hh_act.cc b/system/bta/hh/bta_hh_act.cc
+index f701e7ebcaab3b6d80ecd49e4aa70a2da43fa627..b7e0af31bb0c11ac9419bb8cf7f13cde1b544d71 100644
+--- a/system/bta/hh/bta_hh_act.cc
++++ b/system/bta/hh/bta_hh_act.cc
+@@ -257,6 +257,9 @@ static void bta_hh_sdp_cback(const RawAddress& bd_addr, tSDP_STATUS result, uint
+     } else { /* type of device is not supported */
+       status = BTHH_ERR_TOD_UNSPT;
+     }
++  } else if (result == tSDP_STATUS::HID_SDP_NO_SERV_UUID && !p_cb->incoming_conn) {
++    // Discovery finished, but its response did not include the HID service UUID.
++    status = BTHH_ERR_SDP_NO_HID_RECORD;
+   }
+ 
+   /* free disc_db when SDP is completed */
+diff --git a/system/bta/hh/bta_hh_cfg.cc b/system/bta/hh/bta_hh_cfg.cc
+index 2850a4b6dfb39f14de90dc5081bf7709aa716d80..f8357bcf317bb980f4f909fa36294033fa712349 100644
+--- a/system/bta/hh/bta_hh_cfg.cc
++++ b/system/bta/hh/bta_hh_cfg.cc
+@@ -30,9 +30,9 @@
+ /* max number of device types supported by BTA */
+ #define BTA_HH_MAX_DEVT_SPT 9
+ 
+-/* size of database for service discovery */
++// The classic HID fallback can receive the same records as general service discovery.
+ #ifndef BTA_HH_DISC_BUF_SIZE
+-#define BTA_HH_DISC_BUF_SIZE BT_DEFAULT_BUFFER_SIZE
++#define BTA_HH_DISC_BUF_SIZE BTA_DM_SDP_DB_SIZE
+ #endif
+ 
+ /* The type of devices supported by BTA HH and corresponding application ID */
+diff --git a/system/btif/src/btif_a2dp_source.cc b/system/btif/src/btif_a2dp_source.cc
+index d9a14021e894caa737bf91ef41056765867aa13c..41ee60a4ed3892b9cbca4025dbdce4b21ae270c9 100644
+--- a/system/btif/src/btif_a2dp_source.cc
++++ b/system/btif/src/btif_a2dp_source.cc
+@@ -46,18 +46,21 @@
+ #include "btif_av_co.h"
+ #include "btif_common.h"
+ #include "btif_hf.h"
++#include "btif_storage.h"
+ #include "common/message_loop_thread.h"
+ #include "common/repeating_timer.h"
+ #include "common/time_util.h"
+ #include "hardware/bt_av.h"
+ #include "osi/include/allocator.h"
+ #include "osi/include/fixed_queue.h"
++#include "osi/include/properties.h"
+ #include "osi/include/wakelock.h"
+ #include "stack/include/a2dp_api.h"
+ #include "stack/include/a2dp_codec_api.h"
+ #include "stack/include/a2dp_sbc_constants.h"
+ #include "stack/include/a2dp_vendor_ldac_constants.h"
+ #include "stack/include/avdt_api.h"
++#include "stack/include/bt_dev_class.h"
+ #include "stack/include/bt_hdr.h"
+ #include "stack/include/btm_iso_api.h"
+ #include "stack/include/l2cap_interface.h"
+@@ -507,6 +510,26 @@ static bool get_rate_control_enabled(A2dpCodecConfig* a2dp_codec_config) {
+           codec_config.codec_specific_1 % 10 == A2DP_LDAC_QUALITY_ABR);
+ }
+ 
++static bool force_software_encoding_for_peer(const RawAddress& peer_address) {
++  if (!osi_property_get_bool("bluetooth.a2dp_offload.speakers_only", false)) {
++    return false;
++  }
++
++  int device_class = 0;
++  bt_property_t property = {
++          .type = BT_PROPERTY_CLASS_OF_DEVICE,
++          .len = sizeof(device_class),
++          .val = &device_class,
++  };
++  if (btif_storage_get_remote_device_property(peer_address, &property) != BT_STATUS_SUCCESS) {
++    return true;
++  }
++
++  // Keep this in sync with BtHelper's AUDIO_VIDEO_LOUDSPEAKER routing test.
++  return ((device_class >> 8) & BTM_COD_MAJOR_CLASS_MASK) != COD_MAJOR_AUDIO ||
++         (device_class & BTM_COD_MINOR_CLASS_MASK) != COD_MAJOR_AUDIO_MINOR_LOUDSPEAKER;
++}
++
+ static void btif_a2dp_source_start_session_delayed(const RawAddress& peer_address,
+                                                    std::promise<void> peer_ready_promise) {
+   log::info("peer_address={} state={}", peer_address, btif_a2dp_source_cb.StateStr());
+@@ -549,6 +572,7 @@ static void btif_a2dp_source_start_session_delayed(const RawAddress& peer_addres
+             .preferred_encoding_interval_us = bta_av_co_get_encoder_preferred_interval_us(),
+             .codec_bitrate = a2dp_codec_config->getTrackBitRate(),
+             .codec_config = a2dp_codec_config->getCodecConfig(),
++            .force_software_encoding = force_software_encoding_for_peer(peer_address),
+     };
+     a2dp_codec_config->copyOutOtaCodecConfig(config.codec_specific_information_elements);
+ 
+diff --git a/system/include/hardware/bt_hh.h b/system/include/hardware/bt_hh.h
+index e4ea4bebe5be10cd1861430efffea5f746350169..a322868aa1becf0377d18a2a5f72a3ed0e8cda6b 100644
+--- a/system/include/hardware/bt_hh.h
++++ b/system/include/hardware/bt_hh.h
+@@ -77,7 +77,10 @@ typedef enum : uint8_t {
+   BTHH_ERR_HDL,
+ 
+   BTHH_ERR_SEC,
+-  BTHH_ERR_SERVICE_CHANGED /* GATT service changed on the peer */
++  BTHH_ERR_SERVICE_CHANGED, /* GATT service changed on the peer */
++  // LINT.IfChange
++  BTHH_ERR_SDP_NO_HID_RECORD = 16,
++  // LINT.ThenChange(/android/app/src/com/android/bluetooth/hid/HidHostService.java)
+ } bthh_status_t;
+ 
+ __END_DECLS
+@@ -100,6 +103,7 @@ inline std::string bthh_status_text(const bthh_status_t& status) {
+     CASE_RETURN_TEXT(BTHH_ERR_HDL);
+     CASE_RETURN_TEXT(BTHH_ERR_SEC);
+     CASE_RETURN_TEXT(BTHH_ERR_SERVICE_CHANGED);
++    CASE_RETURN_TEXT(BTHH_ERR_SDP_NO_HID_RECORD);
+     default:
+       return std::format("UNKNOWN[{}]", static_cast<int>(status));
+   }
+diff --git a/system/stack/a2dp/a2dp_vendor_lhdcv5.cc b/system/stack/a2dp/a2dp_vendor_lhdcv5.cc
+index 1f74a512cb55f18276f1fe7b80539cc265d8f261..c479aa5cfd5b4f0e30ef830c24b501a1569266df 100644
+--- a/system/stack/a2dp/a2dp_vendor_lhdcv5.cc
++++ b/system/stack/a2dp/a2dp_vendor_lhdcv5.cc
+@@ -31,6 +31,7 @@
+ 
+ #include "internal_include/bt_trace.h"
+ #include "osi/include/osi.h"
++#include "osi/include/properties.h"
+ #include "stack/include/a2dp_constants.h"
+ #include "stack/include/a2dp_vendor_lhdcv5_encoder.h"
+ 
+@@ -1697,6 +1698,10 @@ tA2DP_STATUS A2dpCodecConfigLhdcV5Base::setCodecConfig(const uint8_t* p_peer_cod
+     // reset first
+     result_config_cie.hasFeatureLL = false;
+     hasUserSet = A2DP_IsFeatureInUserConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL);
++    const bool preferLowLatency =
++            is_source_ && is_capability &&
++            result_config_cie.sampleRate == A2DP_LHDCV5_SAMPLING_FREQ_48000 &&
++            osi_property_get_bool("bluetooth.a2dp.lhdcv5.prefer_low_latency", false);
+ 
+     A2DP_UpdateFeatureToA2dpConfigLhdcV5(
+             &allCfgPack, LHDCV5_FEATURE_CODE_LL,
+@@ -1704,13 +1709,11 @@ tA2DP_STATUS A2dpCodecConfigLhdcV5Base::setCodecConfig(const uint8_t* p_peer_cod
+                     A2DP_LHDC_TO_A2DP_CODEC_SELECT_CAP_ | A2DP_LHDC_TO_A2DP_CODEC_USER_,
+             false);
+     // update
+-    if (hasFeature && hasUserSet) {
++    if (hasFeature && (hasUserSet || preferLowLatency)) {
+       result_config_cie.hasFeatureLL = true;
+-      A2DP_UpdateFeatureToA2dpConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL,
+-                                           A2DP_LHDC_TO_A2DP_CODEC_CAP_ |
+-                                                   A2DP_LHDC_TO_A2DP_CODEC_SELECT_CAP_ |
+-                                                   A2DP_LHDC_TO_A2DP_CODEC_USER_,
+-                                           true);
++      uint16_t fields = A2DP_LHDC_TO_A2DP_CODEC_CAP_ | A2DP_LHDC_TO_A2DP_CODEC_SELECT_CAP_;
++      if (hasUserSet) fields |= A2DP_LHDC_TO_A2DP_CODEC_USER_;
++      A2DP_UpdateFeatureToA2dpConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL, fields, true);
+     }
+     log::debug("featureLL: enabled? <{}> [Peer:0x{:02X} Local:0x{:02X} User:{}]",
+                result_config_cie.hasFeatureLL ? "Y" : "N", sink_info_cie.hasFeatureLL,
+@@ -1853,6 +1856,9 @@ tA2DP_STATUS A2dpCodecConfigLhdcV5Base::setCodecConfig(const uint8_t* p_peer_cod
+   if (codec_user_config_.codec_specific_4 != 0) {
+     codec_config_.codec_specific_4 = codec_user_config_.codec_specific_4;
+   }
++  A2DP_UpdateFeatureToA2dpConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL,
++                                      A2DP_LHDC_TO_A2DP_CODEC_CONFIG_,
++                                      result_config_cie.hasFeatureLL);
+ 
+   // Create a local copy of the peer codec capability, and the
+   // result codec config.
+diff --git a/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc b/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc
+index 49ba9099ce444d573873275487ab4cfbe4a789e6..80644c38f23f63eaa947834e4bcee2530f3f7c84 100644
+--- a/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc
++++ b/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc
+@@ -20,6 +20,7 @@
+ 
+ #include <bluetooth/log.h>
+ #include <dlfcn.h>
++#include <inttypes.h>
+ #include <lhdcv5BT.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -1006,6 +1007,11 @@ void A2dpCodecConfigLhdcV5Source::debug_codec_dump(int fd) {
+ 
+   dprintf(fd, "  LHDC quality mode                                       : %s\n",
+           quality_mode_index_to_name(p_encoder_params->quality_mode_index).c_str());
++  dprintf(fd, "  LHDC low latency                                        : %s\n",
++          p_encoder_params->isLLEnabled ? "enabled" : "disabled");
++  dprintf(fd, "  Encoder interval (ms): %" PRIu64 "\n",
++          a2dp_vendor_lhdcv5_get_encoder_interval_ms());
++  dprintf(fd, "  Effective MTU: %d\n", a2dp_vendor_lhdcv5_get_effective_frame_size());
+ 
+   lib_ret = lhdcv5BT_get_bitrate(a2dp_lhdc_encoder_cb.lhdc_handle, &lib_value);
+   if (lib_ret == LHDC_FRET_SUCCESS) {
+diff --git a/system/stack/hid/hidh_api.cc b/system/stack/hid/hidh_api.cc
+index b17e0da21e04c1a92d7b2db4dca69afdef5e325f..a2fe3837acda724242ecad55e8648c6fae72d080 100644
+--- a/system/stack/hid/hidh_api.cc
++++ b/system/stack/hid/hidh_api.cc
+@@ -57,6 +57,7 @@ using bluetooth::Uuid;
+ tHID_HOST_CTB hh_cb;
+ 
+ static void hidh_search_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result);
++static void hidh_record_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result);
+ 
+ /*******************************************************************************
+  *
+@@ -78,7 +79,8 @@ tHID_STATUS HID_HostGetSDPRecord(const RawAddress& addr, tSDP_DISCOVERY_DB* p_db
+   Uuid uuid_list = Uuid::From16Bit(UUID_SERVCLASS_HUMAN_INTERFACE);
+   if (!get_legacy_stack_sdp_api()->SDP_InitDiscoveryDb(p_db, db_len, 1, &uuid_list, 0, NULL)) {
+     log::warn("Unable to initialize SDP service discovery db peer:{}", addr);
+-  };
++    return HID_ERR_NO_RESOURCES;
++  }
+ 
+   if (get_legacy_stack_sdp_api()->SDP_ServiceSearchRequest(addr, p_db, hidh_search_callback)) {
+     hh_cb.sdp_cback = sdp_cback;
+@@ -116,6 +118,22 @@ static void hidh_get_str_attr(tSDP_DISC_REC* p_rec, uint16_t attr_id, uint16_t m
+ }
+ 
+ static void hidh_search_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result) {
++  if (sdp_result == tSDP_STATUS::SDP_NO_RECS_MATCH) {
++    // Some devices list their HID record in the general L2CAP service search,
++    // but return no handles when queried for the HID UUID alone.
++    auto* db = hh_cb.p_sdp_db;
++    const uint32_t db_len = db->mem_size + sizeof(*db);
++    const Uuid l2cap_uuid = Uuid::From16Bit(UUID_PROTOCOL_L2CAP);
++    const auto* sdp = get_legacy_stack_sdp_api();
++    if (sdp->SDP_InitDiscoveryDb(db, db_len, 1, &l2cap_uuid, 0, nullptr) &&
++        sdp->SDP_ServiceSearchAttributeRequest(bd_addr, db, hidh_record_callback)) {
++      return;
++    }
++  }
++  hidh_record_callback(bd_addr, sdp_result);
++}
++
++static void hidh_record_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result) {
+   tSDP_DISCOVERY_DB* p_db = hh_cb.p_sdp_db;
+   tSDP_DISC_REC* p_rec;
+   tSDP_DISC_ATTR *p_attr, *p_subattr1, *p_subattr2, *p_repdesc;

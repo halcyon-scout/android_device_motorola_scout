@@ -1,0 +1,93 @@
+Scout hardware support for Halcyon 17.0 / hardware/mediatek
+
+Base: halcyonproject/hardware_mediatek @ e39f198ab446b0efdc2ee513073e06ab757e3db4
+Adapted from https://github.com/motorola-scout/android_scout_lineage_bringup/tree/8bcceeeb57d20e09dba957163dede9ac1d7223a4/patches/lineage-24.0
+  hardware_mediatek/0001-usb-gadget-drop-init-made-function-links-on-teardown.patch (Bhupendra Sharma)
+  hardware_mediatek/0002-gadget-read-sys.usb.controller-at-use-time.patch (Bhupendra Sharma)
+
+diff --git a/aidl/gadget/UsbGadget.cpp b/aidl/gadget/UsbGadget.cpp
+index 9c713c2d33c896a8103af88108c9c4ccb981908a..f8eeba2b2365a2c08af5d3ad5e75ca78430ccaaf 100644
+--- a/aidl/gadget/UsbGadget.cpp
++++ b/aidl/gadget/UsbGadget.cpp
+@@ -16,6 +16,9 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#include <climits>
++#include <cstring>
++
+ #include <android-base/properties.h>
+ 
+ #include <aidl/android/frameworks/stats/IStats.h>
+@@ -43,7 +46,7 @@ UsbGadget::UsbGadget() {
+ }
+ 
+ static inline std::string getUdcNodeHelper(const std::string path) {
+-    return UDC_PATH + kGadgetName + "/" + path;
++    return UDC_PATH + gadgetName() + "/" + path;
+ }
+ 
+ void currentFunctionsAppliedCallback(bool functionsApplied, void* payload) {
+@@ -97,10 +100,28 @@ ScopedAStatus UsbGadget::getUsbSpeed(const shared_ptr<IUsbGadgetCallback>& callb
+     return ScopedAStatus::ok();
+ }
+ 
++// configfs mode 1: init (init.usb.configfs.rc) links functions as f1, f2, ... while
++// resetGadget() only removes the links it made itself (function0, function1, ...).
++// A leftover init link makes the next link of the same function fail, so drop them too.
++// Only function links in configs/b.1 start with f (MaxPower, bmAttributes, strings do not).
++static void unlinkInitFunctions() {
++    DIR* config = opendir(CONFIG_PATH);
++    if (config == nullptr) return;
++    struct dirent* entry;
++    char path[PATH_MAX];
++    while ((entry = readdir(config)) != nullptr) {
++        if (entry->d_name[0] != 'f' || strncmp(entry->d_name, "function", 8) == 0) continue;
++        snprintf(path, sizeof(path), "%s%s", CONFIG_PATH, entry->d_name);
++        if (remove(path)) ALOGE("Unable to remove init link %s errno:%d", path, errno);
++    }
++    closedir(config);
++}
++
+ Status UsbGadget::tearDownGadget() {
+     if (Status(resetGadget()) != Status::SUCCESS) {
+         return Status::ERROR;
+     }
++    unlinkInitFunctions();
+ 
+     if (mMonitorFfs->isMonitorRunning()) {
+         mMonitorFfs->reset();
+@@ -227,7 +248,7 @@ ScopedAStatus UsbGadget::reset(const shared_ptr<IUsbGadgetCallback>& callback,
+ 
+     usleep(kDisconnectWaitUs);
+ 
+-    if (!WriteStringToFile(kGadgetName, PULLUP_PATH)) {
++    if (!WriteStringToFile(gadgetName(), PULLUP_PATH)) {
+         ALOGI("Gadget cannot be pulled up");
+         if (callback) callback->resetCb(Status::ERROR, in_transactionId);
+         return ScopedAStatus::fromServiceSpecificErrorWithMessage(-1, "Gadget cannot be pulled up");
+@@ -258,7 +279,7 @@ Status UsbGadget::setupFunctions(long functions, const shared_ptr<IUsbGadgetCall
+ 
+     // Pull up the gadget right away when there are no ffs functions.
+     if (!ffsEnabled) {
+-        if (!WriteStringToFile(kGadgetName, PULLUP_PATH)) return Status::ERROR;
++        if (!WriteStringToFile(gadgetName(), PULLUP_PATH)) return Status::ERROR;
+         mCurrentUsbFunctionsApplied = true;
+         if (callback)
+             callback->setCurrentUsbFunctionsCb(functions, Status::SUCCESS, in_transactionId);
+diff --git a/aidl/gadget/UsbGadget.h b/aidl/gadget/UsbGadget.h
+index 5185d70cb063809b0a164f33e6e62d5a83fe326b..de31a5a53435c062ddd59d186d08138b0357fca5 100644
+--- a/aidl/gadget/UsbGadget.h
++++ b/aidl/gadget/UsbGadget.h
+@@ -57,6 +57,11 @@ using ::std::shared_ptr;
+ using ::std::string;
+ 
+ const std::string kGadgetName = GetProperty("sys.usb.controller", "");
++// Current controller: vendor init may switch sys.usb.controller to "none" and back after the
++// HAL has started (Motorola USB secure mode), so do not rely on the value cached above.
++static inline std::string gadgetName() {
++    return GetProperty("sys.usb.controller", kGadgetName);
++}
+ 
+ #define UDC_PATH "/sys/class/udc/"
+ #define DEVICE "device/"
