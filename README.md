@@ -12,6 +12,8 @@ The device product is `halcyon_scout`. This repository contains the public devic
 
 Use a fresh Halcyon 17.0 Android root. If you received the source ZIP, extract it at that root. If using Git, place this branch at `device/motorola/scout`. The device tree is managed separately from Repo so the same manifest works from a ZIP and a Git checkout.
 
+To sync the pre-patched **frameworks/base**, **frameworks/av** and **hardware/mediatek** forks and apply the remaining six patches locally, follow [Sync the published forks](docs/HALCYON.md#sync-the-published-forks). The commands below retain the original workflow that prepares all nine patches locally.
+
 ```bash
 repo init -u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs
 # Place this device tree at device/motorola/scout before continuing.
