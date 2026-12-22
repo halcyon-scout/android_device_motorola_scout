@@ -44,6 +44,13 @@ def public_projects():
     return pins, targets
 
 
+def published_forks():
+    """Map each reviewed upstream revision to its pre-patched Scout commit."""
+    manifest = ET.parse(HERE / "scout_forks.xml")
+    return {node.attrib["path"]: (node.attrib["base-rev"], node.attrib["revision"])
+            for node in manifest.findall("extend-project")}
+
+
 def clean_head(repo):
     if not (repo / ".git").exists():
         raise ValueError(f"{repo}: missing checkout. Install scout.xml and sync first")
@@ -66,10 +73,17 @@ def patched_tree(repo, rev, patch):
 
 def prepare(root, apply=False, ready=False):
     pins, patches = public_projects()
+    forks = published_forks()
     todo = []
     for path, rev in pins.items():
         repo = root / path
         head = clean_head(repo)
+        if path in patches and forks.get(path) == (rev, head):
+            # A fork may contain several commits. Only accept its exact pin and
+            # check the patch in reverse without modifying the index or worktree.
+            git(repo, "apply", "--cached", "--reverse", "--check", patches[path])
+            print(f"Verified published {path} at {head[:12]}")
+            continue
         if head != rev and (path not in patches or
                             git(repo, "show", "-s", "--format=%P", head) != rev):
             raise ValueError(f"{path}: expected {rev}, got {head}. Check your manifest and sync")
