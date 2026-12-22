@@ -21,16 +21,18 @@ This port was checked against [manifest bd66d62](https://github.com/halcyonproje
 
 ## Install the public source
 
-Use one method in a fresh Android root. For a ZIP, extract the directory structure directly into that root. The archive contains `device/motorola/scout`. Its outer directory also includes optional maintenance files.
+Choose one of the following methods in a fresh Android root. If you have access to the [organization branch](https://github.com/halcyon-scout/android_device_motorola_scout/tree/halcyon-17.0), clone the device tree with your authorized GitHub account. The branch contains public source changes only. Access to the repository is restricted.
+
+```bash
+git clone --single-branch --branch halcyon-17.0 \
+    https://github.com/halcyon-scout/android_device_motorola_scout.git device/motorola/scout
+git -C device/motorola/scout rev-parse HEAD
+```
+
+If you received the packaged source, extract the device directory from the named archive. A ZIP from the GitHub Code menu has a different layout. In that case place the contents of its top-level folder in `device/motorola/scout` so that `AndroidProducts.mk` sits directly inside that directory.
 
 ```bash
 unzip -n "$HOME/Downloads/Scout-Halcyon-17.0-source.zip" 'device/*'
-```
-
-For a Git checkout, use the published branch URL when available. The following form accepts the actual remote without assuming that an organization fork exists.
-
-```bash
-git clone --single-branch --branch halcyon-17.0 "$SCOUT_DEVICE_URL" device/motorola/scout
 ```
 
 Use only the Scout manifest below. The LineageOS release manifest replaces Halcyon framework projects and includes private repositories. It cannot be mixed with this one.
