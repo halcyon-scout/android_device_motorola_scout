@@ -36,6 +36,61 @@ class PublicPort(unittest.TestCase):
             self.assertNotIn(".rej", out)
         self.assertFalse(any(p.startswith(("vendor/motorola/", "device/motorola/")) for p in pins))
 
+    def test_fork_manifest(self):
+        pins, patches = prepare.public_projects()
+        forks = prepare.published_forks()
+        self.assertEqual(set(forks), {"frameworks/base", "frameworks/av", "hardware/mediatek"})
+        xml = ET.parse(HERE / "scout_forks.xml")
+        self.assertEqual(xml.find("remote").attrib, {
+            "name": "scout-platform", "fetch": "https://github.com/halcyon-scout/"})
+        self.assertEqual(len(xml.findall("extend-project")), len(forks))
+        for node in xml.findall("extend-project"):
+            path = node.attrib["path"]
+            self.assertIn(path, patches)
+            self.assertEqual(node.attrib["name"], path.replace("/", "_"))
+            self.assertEqual(node.attrib["remote"], "scout-platform")
+            self.assertEqual(node.attrib["upstream"], "refs/heads/halcyon-17.0")
+            base, head = forks[path]
+            self.assertEqual(base, pins[path])
+            self.assertRegex(head, r"^[a-f0-9]{40}$")
+            self.assertNotEqual(head, base)
+
+    def test_published_fork(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = "frameworks/base"
+            repo = root / path
+            repo.mkdir(parents=True)
+            prepare.git(repo, "init", "-q")
+
+            def commit(text):
+                (repo / "sample").write_text(text)
+                prepare.git(repo, "add", "sample")
+                prepare.git(repo, "-c", "user.name=Test", "-c", "user.email=test@localhost",
+                            "commit", "-qm", "fixture")
+                return prepare.clean_head(repo)
+
+            base = commit("before\n")
+            commit("intermediate\n")
+            head = commit("after\n")
+            change = root / "test.patch"
+            change.write_text(prepare.git(repo, "diff", base, head) + "\n")
+            projects = ({path: base}, {path: change})
+            with patch.object(prepare, "public_projects", return_value=projects), \
+                    patch.object(prepare, "published_forks", return_value={path: (base, head)}):
+                prepare.prepare(root, apply=True)
+                prepare.prepare(root)
+                self.assertEqual(prepare.clean_head(repo), head)
+                original = change.read_text()
+                change.write_text(original.replace("+after", "+wrong"))
+                with self.assertRaisesRegex(ValueError, "git apply"):
+                    prepare.prepare(root, apply=True)
+                change.write_text(original)
+                self.assertEqual(prepare.clean_head(repo), head)
+                commit("another revision\n")
+                with self.assertRaisesRegex(ValueError, "expected"):
+                    prepare.prepare(root, apply=True)
+
     def test_product_and_policy(self):
         for file in DEVICE.rglob("*.xml"):
             if not file.is_relative_to(DEVICE / "prebuilts"):
