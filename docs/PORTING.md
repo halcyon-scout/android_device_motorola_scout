@@ -36,11 +36,13 @@ The paired AV experiment and revert have no net effect. Halcyon uses its own tor
 | --- | --- |
 | Base import | All 269 original device files checked against the source Git objects, including binary and executable modes. |
 | Manifest | Added project paths checked for conflicts against the Halcyon manifest and its four XML includes. All extended project names and remote assignments matched. |
+| [Published forks](HALCYON.md#sync-the-published-forks) | The root Git tree of each of the three published commits matched the expected tree after applying the patch to its pinned base. The combined changes cover 45 files. The original 17.0 branches were unchanged. |
+| Mixed preparation | On reduced Git fixtures, the script accepted the three pre-patched revisions, applied only the six remaining patches and left all commits unchanged on a second run. |
 | Patch replay | Nine patch sets from 43 inputs reapplied on clean, reduced Git fixtures containing the affected upstream files. All 67 resulting changed files matched the intended trees. The fixtures use local commit IDs. This is a source check, not a full checkout or compile. |
 | Failure handling | Dirty working trees, a corrupt patch, a missing vendor make input, LFS pointers, missing GMS configuration and absent HDR module were rejected. A repeat apply left commit IDs unchanged. |
 | Make configuration | All eight GMS, ScoutDrop and CSOT HDR combinations selected the expected packages, WLAN image and display file. GNU Make used actual Halcyon configuration snippets and stand-ins for private files and Android build macros. |
 | Build wrapper | Both check and ota routes selected the intended targets for user and userdebug using shell fixtures with simulated build commands. |
-| Host tests | Six tests passed, including a compiled C++17 test of the charging threshold algorithm. XML parsing and Git whitespace checks passed. |
+| Host tests | Eight tests passed, including a compiled C++17 test of charging thresholds, manifest validation and checks for mismatched patches and unexpected fork commits. XML parsing and Git whitespace checks passed. |
 | Pending | Full Repo sync, real vendor and kernel consistency, Android Soong/Kati graph, compilation, VINTF and SELinux validation, OTA packaging and device testing. |
 
 Rerun the standalone tests from the device checkout with `python3 halcyon/tests/test_port.py`. The tests do not need a vendor checkout or a connected phone. The full preparation check on a synced server verifies actual revisions and resulting Git trees. The optional `--ready` step tests for required files and LFS pointers. It cannot establish hardware or binary compatibility.
@@ -77,4 +79,4 @@ adb logcat -b crash -d
 
 ## Updating the port
 
-Work on a clean public checkout. Record the new base revisions, rebase each affected patch onto the corresponding Halcyon project and preserve its attribution. Revisit both Java and HAL charging code together, and keep Bluetooth routing consistent with AudioService. Update the pins, rerun the host checks, prepare the Android checkout twice and inspect the actual build output. Avoid replacing Halcyon platform repositories wholesale with Lineage release forks.
+Work on a clean public checkout. Record the new base revisions, rebase each affected patch onto the corresponding Halcyon project and preserve its attribution. Revisit both Java and HAL charging code together, and keep Bluetooth routing consistent with AudioService. For a published fork, verify that applying the patch to the official base produces the same Git tree as the new fork commit. Update the matching `base-rev` and `revision` in `scout_forks.xml` along with the upstream pin in `scout.xml`. Rerun the host checks, prepare the Android checkout twice and inspect the actual build output.

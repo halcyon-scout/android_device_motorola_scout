@@ -21,7 +21,7 @@ This port was checked against [manifest bd66d62](https://github.com/halcyonproje
 
 ## Install the public source
 
-Choose one of the following methods in a fresh Android root. If you have access to the [organization branch](https://github.com/halcyon-scout/android_device_motorola_scout/tree/halcyon-17.0), clone the device tree with your authorized GitHub account. The branch contains public source changes only. Access to the repository is restricted.
+Choose one of the following methods in a fresh Android root. For the latest public device tree and the optional fork manifest, clone the [organization branch](https://github.com/halcyon-scout/android_device_motorola_scout/tree/halcyon-17.0).
 
 ```bash
 git clone --single-branch --branch halcyon-17.0 \
@@ -35,20 +35,34 @@ If you received the packaged source, extract the device directory from the named
 unzip -n "$HOME/Downloads/Scout-Halcyon-17.0-source.zip" 'device/*'
 ```
 
-Use only the Scout manifest below. The LineageOS release manifest replaces Halcyon framework projects and includes private repositories. It cannot be mixed with this one.
+## Sync the published forks
+
+Use the two files below with the same names in a fresh Halcyon 17.0 root. Repo reads `scout.xml` first. The optional [scout_forks.xml](../halcyon/scout_forks.xml) then selects three public projects at reviewed commits. Do not mix these files with the LineageOS release manifest, which replaces Halcyon projects and includes private inputs.
+
+| Android project | Published revision | Files changed |
+| --- | --- | ---: |
+| frameworks/base | [1e94352](https://github.com/halcyon-scout/frameworks_base/commit/1e943523de175df3aafc388e1ce4431bf8040b31) | 28 |
+| frameworks/av | [1290d87](https://github.com/halcyon-scout/frameworks_av/commit/1290d8779c9ba77ef8404dd1961ef1a7e1d0c190) | 15 |
+| hardware/mediatek | [1bd5c61](https://github.com/halcyon-scout/hardware_mediatek/commit/1bd5c6142ffed2b195f2733b9a2e6461eddbbef0) | 2 |
 
 ```bash
 D=device/motorola/scout
 python3 "$D/halcyon/tests/test_port.py"
 mkdir -p .repo/local_manifests
-cp -n "$D/halcyon/scout.xml" .repo/local_manifests/scout.xml
-cmp "$D/halcyon/scout.xml" .repo/local_manifests/scout.xml || exit 1
-repo sync -c -j8
-python3 "$D/halcyon/prepare.py" --apply
+for file in scout.xml scout_forks.xml; do
+  cp -n "$D/halcyon/$file" ".repo/local_manifests/$file" || exit 1
+  cmp "$D/halcyon/$file" ".repo/local_manifests/$file" || exit 1
+done
+repo sync -c -j8 || exit 1
+python3 "$D/halcyon/prepare.py" --apply || exit 1
 python3 "$D/halcyon/prepare.py"
 ```
 
-The script checks the revision and working tree of every pinned project before switching any checkout. It creates a local commit on detached HEAD for each patched project. Existing branches stay in place. A second run checks the exact resulting trees and skips them. If interrupted, fix the reported cause and rerun. It never invokes a remote Git command. Save ongoing work on named branches before syncing again. A sync can restore the unpatched projects.
+Expect three `Verified published` messages. The helper checks the exact commits, the clean checkouts and whether each patch can be reversed without performing the reversal. It applies the six remaining patches locally to frameworks/native, hardware/motorola, hardware/google/pixel, hardware/lineage/interfaces, Dialer and Bluetooth. Do not apply a patch manually on top of a published commit.
+
+For the original workflow or an earlier ZIP, use only `scout.xml` in a fresh root. In the loop above, change `in scout.xml scout_forks.xml` to `in scout.xml`. All nine patches will be prepared locally. Keep the manifests and helper from the same device revision.
+
+The script checks every pinned project before switching any checkout. Local patches use detached commits and leave named branches in place. A second run rechecks the trees and skips completed work. If interrupted, fix the reported cause and rerun. The helper never contacts a Git remote. Save any work before syncing again, since sync can restore unpatched projects.
 
 ## Private inputs
 
