@@ -4,7 +4,7 @@
   <remote name="scout-platform" fetch="https://github.com/halcyon-scout/" />
   <extend-project name="frameworks_base" path="frameworks/base" remote="scout-platform"
                   base-rev="1ec960b6c8df473ecae3adcb8aa5938e467c4556"
-                  revision="1e943523de175df3aafc388e1ce4431bf8040b31" upstream="refs/heads/halcyon-17.0" />
+                  revision="d84a32c821bf2b047f1fcb4adb82cbe8d7d83e8c" upstream="refs/heads/scout-extras-17.0" />
   <extend-project name="frameworks_av" path="frameworks/av" remote="scout-platform"
                   base-rev="5cdf1cd7a8eae7761c870ad5316ffe9ee7eca72e"
                   revision="1290d8779c9ba77ef8404dd1961ef1a7e1d0c190" upstream="refs/heads/halcyon-17.0" />
