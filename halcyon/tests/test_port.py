@@ -49,7 +49,8 @@ class PublicPort(unittest.TestCase):
             self.assertIn(path, patches)
             self.assertEqual(node.attrib["name"], path.replace("/", "_"))
             self.assertEqual(node.attrib["remote"], "scout-platform")
-            self.assertEqual(node.attrib["upstream"], "refs/heads/halcyon-17.0")
+            branch = "scout-extras-17.0" if path == "frameworks/base" else "halcyon-17.0"
+            self.assertEqual(node.attrib["upstream"], f"refs/heads/{branch}")
             base, head = forks[path]
             self.assertEqual(base, pins[path])
             self.assertRegex(head, r"^[a-f0-9]{40}$")
