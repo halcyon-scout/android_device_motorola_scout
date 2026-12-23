@@ -1,8 +1,10 @@
-# Halcyon 17.0 for Motorola Edge 60 Fusion
+# Scout Extras for Motorola Edge 60 Fusion
 
 **Unofficial Scout source port · Android 17 · MT6878 · XT2503-2 RETIN**
 
-The device product is `halcyon_scout`. This repository contains the public device tree, a supplemental Repo manifest and nine patch sets for Halcyon's platform projects. The patches carry 43 selected changes from the Motorola Scout bring-up. The repository does not contain a ROM, a proprietary vendor checkout, kernel images, signing keys or an OTA feed.
+This is the **`scout-extras-17.0`** development branch of Halcyon 17.0. It adds a dashboard, cutout alerts, charging controls, game profiles with optional local suggestions, proximity shortcuts, a privacy panel and a second clock for the always-on display. Start with the [feature guide and test plan](docs/SCOUT_EXTRAS.md).
+
+The device product is `halcyon_scout`. This repository contains the public device tree, a supplemental Repo manifest and nine patch sets for Halcyon's platform projects. The patches carry 43 selected changes from the Motorola Scout bring-up plus the matching SystemUI changes for Scout Extras. The repository does not contain a ROM, a proprietary vendor checkout, kernel images, signing keys or an OTA feed.
 
 **Status** — Host checks and patch replay passed on the affected public source files. A full Android build, boot, radio, camera and fingerprint validation are pending. Do not flash this source archive.
 
@@ -10,15 +12,18 @@ The device product is `halcyon_scout`. This repository contains the public devic
 
 ## Start here
 
-Use a fresh Halcyon 17.0 Android root. If you received the source ZIP, extract it at that root. If using Git, place this branch at `device/motorola/scout`. The device tree is managed separately from Repo so the same manifest works from a ZIP and a Git checkout.
+For a single manifest that includes the device, use the [Scout Extras bring-up repository](https://github.com/halcyon-scout/android_scout_halcyon_bringup/tree/scout-extras-17.0). It pins the matching device and framework commits.
+
+For a standalone checkout, use a fresh Halcyon 17.0 Android root and follow the steps below. Keep these manifests separate from the combined bring-up manifest.
 
 To sync the pre-patched **frameworks/base**, **frameworks/av** and **hardware/mediatek** forks and apply the remaining six patches locally, follow [Sync the published forks](docs/HALCYON.md#sync-the-published-forks). The commands below retain the original workflow that prepares all nine patches locally.
 
 ```bash
 repo init -u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs
-# Place this device tree at device/motorola/scout before continuing.
+git clone --single-branch --branch scout-extras-17.0 https://github.com/halcyon-scout/android_device_motorola_scout.git device/motorola/scout
 D=device/motorola/scout
 python3 "$D/halcyon/tests/test_port.py"
+python3 "$D/halcyon/tests/test_extras.py"
 mkdir -p .repo/local_manifests
 cp -n "$D/halcyon/scout.xml" .repo/local_manifests/scout.xml
 cmp "$D/halcyon/scout.xml" .repo/local_manifests/scout.xml || exit 1

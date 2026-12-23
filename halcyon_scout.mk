@@ -24,6 +24,9 @@ TARGET_FACE_UNLOCK_SUPPORTED := false
 $(call inherit-product, device/motorola/scout/device.mk)
 $(call inherit-product, vendor/halcyon/config/common.mk)
 
+# Feature branch only. All active surfaces are opt-in.
+PRODUCT_PACKAGES += ScoutExtras
+
 PRODUCT_NAME := halcyon_scout
 PRODUCT_DEVICE := scout
 PRODUCT_MANUFACTURER := motorola
