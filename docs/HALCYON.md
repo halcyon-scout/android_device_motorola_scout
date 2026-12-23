@@ -1,10 +1,12 @@
-# Building Halcyon for Scout
+# Building Halcyon with Scout Extras
+
+This standalone procedure uses the `scout-extras-17.0` device tree. The [combined bring-up guide](https://github.com/halcyon-scout/android_scout_halcyon_bringup/tree/scout-extras-17.0) handles the device checkout automatically. Pick one procedure per workspace. See the [feature guide](SCOUT_EXTRAS.md) for setup and runtime checks.
 
 Use these instructions for the Edge 60 Fusion **scout** based on RETIN A171VCH.41-15. Confirm the codename and stock package before using any firmware. This is a developer build guide. It does not authorize a release or provide a flashing procedure.
 
 ## Host
 
-Use an x86-64 Linux Android build server. Plan for at least 400 GB of free disk and 64 GB RAM, plus room for private blobs, Git LFS and a second output directory if needed. Follow the [AOSP host setup](https://source.android.com/docs/setup/start/requirements) for dependencies. Install Git, Git LFS, Repo, Bash, Python 3.10 or later, a C++17 compiler, Make, coreutils and unzip. Set your Git author identity for local commits. Do not store credentials in a project URL.
+Use an x86-64 Linux Android build server. Plan for at least 400 GB of free disk and 64 GB RAM, plus room for private blobs, Git LFS and a second output directory if needed. Follow the [AOSP host setup](https://source.android.com/docs/setup/start/requirements) for dependencies. Install Git, Git LFS, Repo, Bash, Python 3.10 or later, a C++17 compiler, Make, a JDK 17 or newer, coreutils and unzip. Set your Git author identity for local commits. Do not store credentials in a project URL.
 
 ```bash
 git --version
@@ -12,8 +14,8 @@ git lfs install
 repo version
 python3 --version
 c++ --version
-mkdir -p "$HOME/android/halcyon-scout"
-cd "$HOME/android/halcyon-scout"
+mkdir -p "$HOME/android/halcyon-extras"
+cd "$HOME/android/halcyon-extras"
 repo init -u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs
 ```
 
@@ -21,19 +23,15 @@ This port was checked against [manifest bd66d62](https://github.com/halcyonproje
 
 ## Install the public source
 
-Choose one of the following methods in a fresh Android root. For the latest public device tree and the optional fork manifest, clone the [organization branch](https://github.com/halcyon-scout/android_device_motorola_scout/tree/halcyon-17.0).
+Clone the [feature branch](https://github.com/halcyon-scout/android_device_motorola_scout/tree/scout-extras-17.0).
 
 ```bash
-git clone --single-branch --branch halcyon-17.0 \
+git clone --single-branch --branch scout-extras-17.0 \
     https://github.com/halcyon-scout/android_device_motorola_scout.git device/motorola/scout
 git -C device/motorola/scout rev-parse HEAD
 ```
 
-If you received the packaged source, extract the device directory from the named archive. A ZIP from the GitHub Code menu has a different layout. In that case place the contents of its top-level folder in `device/motorola/scout` so that `AndroidProducts.mk` sits directly inside that directory.
-
-```bash
-unzip -n "$HOME/Downloads/Scout-Halcyon-17.0-source.zip" 'device/*'
-```
+If you use a GitHub source archive, select `scout-extras-17.0` first. Place the contents of its top-level folder in `device/motorola/scout`. Verify that `AndroidProducts.mk` and `extras/Android.bp` are both present. A baseline device archive lacks the Scout Extras app.
 
 ## Sync the published forks
 
@@ -41,13 +39,14 @@ Use the two files below with the same names in a fresh Halcyon 17.0 root. Repo r
 
 | Android project | Published revision | Files changed |
 | --- | --- | ---: |
-| frameworks/base | [1e94352](https://github.com/halcyon-scout/frameworks_base/commit/1e943523de175df3aafc388e1ce4431bf8040b31) | 28 |
+| frameworks/base | [d84a32c](https://github.com/halcyon-scout/frameworks_base/commit/d84a32c821bf2b047f1fcb4adb82cbe8d7d83e8c) | 33 |
 | frameworks/av | [1290d87](https://github.com/halcyon-scout/frameworks_av/commit/1290d8779c9ba77ef8404dd1961ef1a7e1d0c190) | 15 |
 | hardware/mediatek | [1bd5c61](https://github.com/halcyon-scout/hardware_mediatek/commit/1bd5c6142ffed2b195f2733b9a2e6461eddbbef0) | 2 |
 
 ```bash
 D=device/motorola/scout
 python3 "$D/halcyon/tests/test_port.py"
+python3 "$D/halcyon/tests/test_extras.py"
 mkdir -p .repo/local_manifests
 for file in scout.xml scout_forks.xml; do
   cp -n "$D/halcyon/$file" ".repo/local_manifests/$file" || exit 1
@@ -60,7 +59,7 @@ python3 "$D/halcyon/prepare.py"
 
 Expect three `Verified published` messages. The helper checks the exact commits, the clean checkouts and whether each patch can be reversed without performing the reversal. It applies the six remaining patches locally to frameworks/native, hardware/motorola, hardware/google/pixel, hardware/lineage/interfaces, Dialer and Bluetooth. Do not apply a patch manually on top of a published commit.
 
-For the original workflow or an earlier ZIP, use only `scout.xml` in a fresh root. In the loop above, change `in scout.xml scout_forks.xml` to `in scout.xml`. All nine patches will be prepared locally. Keep the manifests and helper from the same device revision.
+To apply all nine patches from this branch locally, use only `scout.xml` in a fresh root. In the loop above, change `in scout.xml scout_forks.xml` to `in scout.xml`. Keep the manifests and helper from the same device revision.
 
 The script checks every pinned project before switching any checkout. Local patches use detached commits and leave named branches in place. A second run rechecks the trees and skips completed work. If interrupted, fix the reported cause and rerun. The helper never contacts a Git remote. Save any work before syncing again, since sync can restore unpatched projects.
 
@@ -91,20 +90,21 @@ Choose options before lunch and use the same environment on repeat runs. Keep va
 ```bash
 export WITH_GMS=false SCOUT_SCOUTDROP=false SCOUT_CSOT_HDR=false
 export SCOUT_BUILD_VARIANT=userdebug
-export OUT_DIR=out/scout-vanilla
+export OUT_DIR=out/scout-extras-vanilla
 D=device/motorola/scout
 python3 "$D/halcyon/prepare.py" --ready
 bash "$D/halcyon/build.sh" check
 bash "$D/halcyon/build.sh" ota
 ```
 
-For a Google apps build, use `export WITH_GMS=true OUT_DIR=out/scout-gms` and repeat the checks and build. The wrapper invokes the following Android commands for the default target.
+For a Google apps build, use `export WITH_GMS=true OUT_DIR=out/scout-extras-gms` and repeat the checks and build. To compile the app and SystemUI before the full OTA, run the equivalent Android commands below. The middle module build is an extra diagnostic step.
 
 ```bash
 unset WITH_ADB_INSECURE
 source build/envsetup.sh
 lunch halcyon_scout-cp2a-userdebug
 m nothing
+m ScoutExtras SystemUI
 mka carthage
 ```
 
