@@ -26,6 +26,7 @@ $(call inherit-product, vendor/halcyon/config/common.mk)
 
 # Feature branch only. All active surfaces are opt-in.
 PRODUCT_PACKAGES += ScoutExtras
+include device/motorola/scout/halcyon/liquid.mk
 
 PRODUCT_NAME := halcyon_scout
 PRODUCT_DEVICE := scout

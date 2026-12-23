@@ -4,7 +4,9 @@
 
 This is the **`scout-extras-17.0`** development branch of Halcyon 17.0. It adds a dashboard, cutout alerts, charging controls, game profiles with optional local suggestions, proximity shortcuts, a privacy panel and a second clock for the always-on display. Start with the [feature guide and test plan](docs/SCOUT_EXTRAS.md).
 
-The device product is `halcyon_scout`. This repository contains the public device tree, a supplemental Repo manifest and nine patch sets for Halcyon's platform projects. The patches carry 43 selected changes from the Motorola Scout bring-up plus the matching SystemUI changes for Scout Extras. The repository does not contain a ROM, a proprietary vendor checkout, kernel images, signing keys or an OTA feed.
+**[Halcyon Liquid](docs/LIQUID.md)** adds an optional glass finish to eight areas, including Quick Settings, volume, notifications and the Nest dock. After a successful build, open **Scout Extras → Halcyon Liquid → Use Halcyon Liquid**. It starts off.
+
+The device product is `halcyon_scout`. This repository contains the public device tree, a supplemental Repo manifest and twelve patch sets for Halcyon's platform projects. The patches carry 43 selected changes from the Motorola Scout bring-up plus the matching Scout Extras and Liquid changes. The repository does not contain a ROM, a proprietary vendor checkout, kernel images, signing keys or an OTA feed.
 
 **Status** — Host checks and patch replay passed on the affected public source files. A full Android build, boot, radio, camera and fingerprint validation are pending. Do not flash this source archive.
 
@@ -16,7 +18,7 @@ For a single manifest that includes the device, use the [Scout Extras bring-up r
 
 For a standalone checkout, use a fresh Halcyon 17.0 Android root and follow the steps below. Keep these manifests separate from the combined bring-up manifest.
 
-To sync the pre-patched **frameworks/base**, **frameworks/av** and **hardware/mediatek** forks and apply the remaining six patches locally, follow [Sync the published forks](docs/HALCYON.md#sync-the-published-forks). The commands below retain the original workflow that prepares all nine patches locally.
+To sync the pre-patched frameworks, MediaTek, Nest, Settings and Halcyon vendor forks and apply the remaining six patches locally, follow [Sync the published forks](docs/HALCYON.md#sync-the-published-forks). The commands below retain the original workflow that prepares all twelve patches locally.
 
 ```bash
 repo init -u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs
@@ -24,6 +26,7 @@ git clone --single-branch --branch scout-extras-17.0 https://github.com/halcyon-
 D=device/motorola/scout
 python3 "$D/halcyon/tests/test_port.py"
 python3 "$D/halcyon/tests/test_extras.py"
+python3 "$D/halcyon/tests/test_liquid.py"
 mkdir -p .repo/local_manifests
 cp -n "$D/halcyon/scout.xml" .repo/local_manifests/scout.xml
 cmp "$D/halcyon/scout.xml" .repo/local_manifests/scout.xml || exit 1
