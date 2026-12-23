@@ -1,5 +1,7 @@
 # Scout audio bring-up
 
+> **Halcyon build note** — This page records earlier LineageOS testing. Use the [Halcyon build guide](HALCYON.md) for the current port. Its preparation step already includes the adapted audio and Bluetooth patches. Skip the manual patch instructions below.
+
 ## A2DP speaker offload
 
 Scout enables hardware A2DP with the stock SBC/AAC policy and five MediaTek
@@ -31,7 +33,7 @@ Scout XT2503-2 is running LineageOS 24.0. The extracted and live vendor build id
 | --- | --- | --- |
 | A2DP hardware encoding | The stock Bluetooth APEX reserves five MediaTek controller buffers before offload. The installed Lineage APEX implements the same queue command, but Scout left the opt-in count at its default of zero. | `9f95e86` supplies the stock count and adds the existing software A2DP spatializer route to the stock mixed offload policy. This is a strong candidate for the silent path. Audible hardware playback and suspend still need a headset test. The branch leaves software encoding as the default. |
 | USB-C audio | Enforcing SELinux denied the MTK audio HAL access to `/dev/mtk_usb_offload`, forcing the ordinary USB handler. DAX selected `default_usb` and its Music Listener received the attenuated volume. | `5b5d123` restores the stock device-specific access. The denial is confirmed. Its contribution to the Dolby volume defect remains unmeasured. |
-| Dolby framework API | Stock reports a volume boost maximum only for music. Scout returned a normal maximum for every stream. | [Frameworks/base patch](patches/frameworks_base/0001-AudioService-report-Moto-volume-boost-only-for-music.patch) returns `-1` for non-music. Music still reports `15` on this configuration. This API difference cannot explain the USB symptom. |
+| Dolby framework API | Stock reports a volume boost maximum only for music. Scout returned a normal maximum for every stream. | [Frameworks/base patch](https://github.com/motorola-scout/android_scout_lineage_bringup/blob/8bcceeeb57d20e09dba957163dede9ac1d7223a4/patches/lineage-24.0/frameworks_base/0009-AudioService-report-Moto-volume-boost-only-for-music.patch) returns `-1` for non-music. Music still reports `15` on this configuration. This API difference cannot explain the USB symptom. |
 
 The device commits are on the `audio-offload-dolby` branch in `device_motorola_scout`. The base patch targets `e918c858840d` on `lineage-24.0-scout`. The investigation used the stock extract and the running phone. The only phone changes were temporary per-tag log levels, restored after the captures. No flash, reboot, service restart, volume change, pairing change, or Dolby toggle was performed by this job.
 
