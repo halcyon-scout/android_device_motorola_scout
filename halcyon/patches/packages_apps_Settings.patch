@@ -1,0 +1,46 @@
+Halcyon Liquid for Scout / packages_apps_Settings
+
+Base: halcyonproject/packages_apps_Settings @ b680e2e4b3af18db6b54f5249fdd0d51ac4a9153
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/Android.bp b/Android.bp
+index eaf563c6ac2d3285be338171fedf006642420a0a..f166eabb624d17a154df51e2e9a6b1af6f32b23a 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -53,6 +53,7 @@ android_library {
+     ],
+ 
+     srcs: [
++        ":halcyon-scout-liquid-src",
+         "src/**/*.java",
+         "src/**/*.kt",
+     ],
+diff --git a/src/com/android/settings/homepage/TopLevelSettings.java b/src/com/android/settings/homepage/TopLevelSettings.java
+index e2e6fb93442992f39dc2ffdf17ef5191c2d7a1ec..5611ceb337084cd6b03ff9a6b21160cbebc3c47b 100644
+--- a/src/com/android/settings/homepage/TopLevelSettings.java
++++ b/src/com/android/settings/homepage/TopLevelSettings.java
+@@ -245,6 +245,24 @@ public class TopLevelSettings extends DashboardFragment implements SplitLayoutLi
+                 savedInstanceState);
+         recyclerView.setVerticalScrollBarEnabled(false);
+         recyclerView.setHorizontalScrollBarEnabled(false);
++        recyclerView.addOnChildAttachStateChangeListener(
++                new RecyclerView.OnChildAttachStateChangeListener() {
++                    private final java.util.Map<View, org.halcyon.liquid.Liquid> mFrames =
++                            new java.util.IdentityHashMap<>();
++
++                    @Override
++                    public void onChildViewAttachedToWindow(View row) {
++                        if (row.findViewById(android.R.id.title) == null) return;
++                        mFrames.put(row, org.halcyon.liquid.Liquid.outline(row,
++                                org.halcyon.liquid.LiquidPolicy.SETTINGS, 20));
++                    }
++
++                    @Override
++                    public void onChildViewDetachedFromWindow(View row) {
++                        org.halcyon.liquid.Liquid frame = mFrames.remove(row);
++                        if (frame != null) frame.close();
++                    }
++                });
+ 
+         recyclerView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+             @Override

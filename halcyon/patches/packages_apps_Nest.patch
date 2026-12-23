@@ -1,0 +1,79 @@
+Halcyon Liquid for Scout / packages_apps_Nest
+
+Base: halcyonproject/packages_apps_Nest @ e19c5dcefcecfc55f46e6c8f534f84cb2fba5a14
+SPDX-License-Identifier: Apache-2.0
+
+diff --git a/Android.bp b/Android.bp
+index 26854c75dfd7f51b1fd9f51b01e8be32fb8b7e93..5a8470523f5350f702920ed407d7d28eedc83319 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -39,6 +39,7 @@ java_defaults {
+ filegroup {
+     name: "launcher-src",
+     srcs: [
++        ":halcyon-scout-liquid-src",
+         "src/**/*.java",
+         "src/**/*.kt",
+     ],
+diff --git a/src/com/android/launcher3/Hotseat.java b/src/com/android/launcher3/Hotseat.java
+index 01b80c1b92ee44421138711daeddc26aa17f3401..009343b7316ba2d017e5444e527d0355473551fb 100644
+--- a/src/com/android/launcher3/Hotseat.java
++++ b/src/com/android/launcher3/Hotseat.java
+@@ -112,6 +112,8 @@ public class Hotseat extends CellLayout implements Insettable {
+         mQsb = LauncherComponentProvider.get(context).getQsbWidgetFactory().createView(this);
+ 
+         addView(mQsb);
++        org.halcyon.liquid.Liquid.backing(getShortcutsAndWidgets(),
++                org.halcyon.liquid.LiquidPolicy.LAUNCHER, 32);
+         mIconsAlphaChannels = new MultiValueAlpha(getShortcutsAndWidgets(),
+                 ALPHA_CHANNEL_CHANNELS_COUNT);
+         mIconsAlphaChannels.setUpdateVisibility(true);
+diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
+index 9d6c625fc458cfae1a063aedada55735a0c4b6ab..b81017dffd36222cb8700fddc5a001657bd7e643 100644
+--- a/src/com/android/launcher3/folder/Folder.java
++++ b/src/com/android/launcher3/folder/Folder.java
+@@ -272,6 +272,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
+     private KeyboardInsetAnimationCallback mKeyboardInsetAnimationCallback;
+ 
+     private final @NonNull GradientDrawable mBackground;
++    private final org.halcyon.liquid.Liquid mLiquid;
+     private final BoxSelectionHelper mBoxSelectionHelper;
+     private final BlurBackgroundHelper mBlurBackgroundHelper;
+ 
+@@ -301,6 +302,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
+                 ResourcesCompat.getDrawable(getResources(),
+                         R.drawable.round_rect_folder, getContext().getTheme()));
+         mBackground.setCallback(this);
++        mLiquid = org.halcyon.liquid.Liquid.bind(this,
++                org.halcyon.liquid.LiquidPolicy.LAUNCHER, 28, null);
+         mBoxSelectionHelper = enableWorkspaceSelection()
+                 ? new BoxSelectionHelper(mActivityContext, this)
+                 : null;
+@@ -1911,6 +1914,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
+ 
+             mBlurBackgroundHelper.drawFolderBlur(canvas, mClipPath, this);
+             mBackground.draw(canvas);
++            drawLiquid(canvas);
+ 
+             if (!mIsAnimatingClosed) {
+                 // If animating open, clip the content to the clip path to keep in bounds.
+@@ -1924,11 +1928,19 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
+         } else {
+             mBlurBackgroundHelper.drawFolderBlur(canvas, null, this);
+             mBackground.draw(canvas);
++            drawLiquid(canvas);
+ 
+             super.dispatchDraw(canvas);
+         }
+     }
+ 
++    private void drawLiquid(Canvas canvas) {
++        if (!mLiquid.active()) return;
++        android.graphics.Rect bounds = mBackground.getBounds();
++        mLiquid.drawOn(canvas, bounds.left, bounds.top, bounds.right, bounds.bottom,
++                null, mBackground.getCornerRadius(), mBackground.getAlpha());
++    }
++
+     public FolderPagedView getContent() {
+         return mContent;
+     }
