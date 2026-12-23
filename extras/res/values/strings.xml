@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <resources>
     <string name="app_name">Scout Extras</string>
-    <string name="settings_summary">Charging, cutout alerts, gestures and game profiles</string>
+    <string name="settings_summary">Halcyon Liquid, charging, gestures and games</string>
     <string name="quiet_title">Scout game focus</string>
     <style name="ScoutTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#81E6CF</item>
