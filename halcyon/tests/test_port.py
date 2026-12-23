@@ -23,7 +23,7 @@ HERE = prepare.HERE
 class PublicPort(unittest.TestCase):
     def test_project_and_patches(self):
         pins, patches = prepare.public_projects()
-        self.assertEqual(len(patches), 9)
+        self.assertEqual(len(patches), 12)
         for dep in json.loads((DEVICE / "halcyon.dependencies").read_text()):
             self.assertIn(dep["target_path"], pins)
             self.assertIn('name="' + dep["repository"] + '"', (HERE / "scout.xml").read_text())
@@ -39,7 +39,8 @@ class PublicPort(unittest.TestCase):
     def test_fork_manifest(self):
         pins, patches = prepare.public_projects()
         forks = prepare.published_forks()
-        self.assertEqual(set(forks), {"frameworks/base", "frameworks/av", "hardware/mediatek"})
+        liquid = {"frameworks/base", "packages/apps/Nest", "packages/apps/Settings", "vendor/halcyon"}
+        self.assertEqual(set(forks), liquid | {"frameworks/av", "hardware/mediatek"})
         xml = ET.parse(HERE / "scout_forks.xml")
         self.assertEqual(xml.find("remote").attrib, {
             "name": "scout-platform", "fetch": "https://github.com/halcyon-scout/"})
@@ -49,7 +50,7 @@ class PublicPort(unittest.TestCase):
             self.assertIn(path, patches)
             self.assertEqual(node.attrib["name"], path.replace("/", "_"))
             self.assertEqual(node.attrib["remote"], "scout-platform")
-            branch = "scout-extras-17.0" if path == "frameworks/base" else "halcyon-17.0"
+            branch = "scout-extras-17.0" if path in liquid else "halcyon-17.0"
             self.assertEqual(node.attrib["upstream"], f"refs/heads/{branch}")
             base, head = forks[path]
             self.assertEqual(base, pins[path])
