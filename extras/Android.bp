@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+android_app {
+    name: "ScoutExtras",
+    system_ext_specific: true,
+    certificate: "platform",
+    platform_apis: true,
+    srcs: ["*.java"],
+    resource_dirs: ["res"],
+    optimize: {
+        enabled: true,
+    },
+}
