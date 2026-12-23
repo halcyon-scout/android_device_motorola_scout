@@ -1,6 +1,6 @@
 # Base port notes and validation
 
-This page records the original `halcyon-17.0` bring-up and its test counts. The `scout-extras-17.0` branch adds the Scout Extras app and five SystemUI files to that baseline. Use the [feature guide](SCOUT_EXTRAS.md) for the extra tests and the [build guide](HALCYON.md) for current pins.
+This page records the original `halcyon-17.0` bring-up and its test counts. The first Scout Extras revision added the app and five SystemUI files. The current `scout-extras-17.0` branch also includes [Halcyon Liquid](LIQUID.md) across the platform, launcher, Settings and device tree. Use the [feature guide](SCOUT_EXTRAS.md) for the extra tests and the [build guide](HALCYON.md) for current pins.
 
 The starting point is [Scout lineage-24.0 at 873b36b](https://github.com/motorola-scout/android_device_motorola_scout/tree/873b36bc1fa7cc474a812c6b5a42e88897c7f506). The host-side import matched the upstream Git tree `dc4f35f01da52e10a4891562a5ec4a39b9c7c51e` before any edits. Hardware layout, init, stock blob lists, extraction fixups, partition sizes, the six SKU manifests and SELinux enforcement were retained from that baseline.
 

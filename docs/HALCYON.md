@@ -19,7 +19,7 @@ cd "$HOME/android/halcyon-extras"
 repo init -u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs
 ```
 
-This port was checked against [manifest bd66d62](https://github.com/halcyonproject/manifest/tree/bd66d6222ad1c1951e05b763e3d8b0d76bbf69be). The supplemental manifest pins 12 inputs. Other projects follow Halcyon's branch. Record the actual revisions of a successful build for reproducibility.
+This port was checked against [manifest bd66d62](https://github.com/halcyonproject/manifest/tree/bd66d6222ad1c1951e05b763e3d8b0d76bbf69be). The supplemental manifest pins 14 inputs. Other projects follow Halcyon's branch. Record the actual revisions of a successful build for reproducibility.
 
 ## Install the public source
 
@@ -35,18 +35,22 @@ If you use a GitHub source archive, select `scout-extras-17.0` first. Place the 
 
 ## Sync the published forks
 
-Use the two files below with the same names in a fresh Halcyon 17.0 root. Repo reads `scout.xml` first. The optional [scout_forks.xml](../halcyon/scout_forks.xml) then selects three public projects at reviewed commits. Do not mix these files with the LineageOS release manifest, which replaces Halcyon projects and includes private inputs.
+Use the two files below with the same names in a fresh Halcyon 17.0 root. Repo reads `scout.xml` first. The optional [scout_forks.xml](../halcyon/scout_forks.xml) then selects six public projects at reviewed commits. Do not mix these files with the LineageOS release manifest, which replaces Halcyon projects and includes private inputs.
 
 | Android project | Published revision | Files changed |
 | --- | --- | ---: |
-| frameworks/base | [d84a32c](https://github.com/halcyon-scout/frameworks_base/commit/d84a32c821bf2b047f1fcb4adb82cbe8d7d83e8c) | 33 |
+| frameworks/base | [a4f9ba3](https://github.com/halcyon-scout/frameworks_base/commit/a4f9ba314e3be25b7673a1ca425c4c5f6863639c) | 40 |
 | frameworks/av | [1290d87](https://github.com/halcyon-scout/frameworks_av/commit/1290d8779c9ba77ef8404dd1961ef1a7e1d0c190) | 15 |
 | hardware/mediatek | [1bd5c61](https://github.com/halcyon-scout/hardware_mediatek/commit/1bd5c6142ffed2b195f2733b9a2e6461eddbbef0) | 2 |
+| packages/apps/Nest | [8915c67](https://github.com/halcyon-scout/packages_apps_Nest/commit/8915c670d18141c44da15c0ea6fff8a63151d053) | 3 |
+| packages/apps/Settings | [f24be77](https://github.com/halcyon-scout/packages_apps_Settings/commit/f24be77ed329a4920d69566217b59dfe213ceb19) | 2 |
+| vendor/halcyon | [b96439c](https://github.com/halcyon-scout/vendor_halcyon/commit/b96439cb218016cb0c3b61bb9d214e2cc181640e) | 3 |
 
 ```bash
 D=device/motorola/scout
 python3 "$D/halcyon/tests/test_port.py"
 python3 "$D/halcyon/tests/test_extras.py"
+python3 "$D/halcyon/tests/test_liquid.py"
 mkdir -p .repo/local_manifests
 for file in scout.xml scout_forks.xml; do
   cp -n "$D/halcyon/$file" ".repo/local_manifests/$file" || exit 1
@@ -57,22 +61,24 @@ python3 "$D/halcyon/prepare.py" --apply || exit 1
 python3 "$D/halcyon/prepare.py"
 ```
 
-Expect three `Verified published` messages. The helper checks the exact commits, the clean checkouts and whether each patch can be reversed without performing the reversal. It applies the six remaining patches locally to frameworks/native, hardware/motorola, hardware/google/pixel, hardware/lineage/interfaces, Dialer and Bluetooth. Do not apply a patch manually on top of a published commit.
+Expect six `Verified published` messages. The helper checks the exact commits, the clean checkouts and whether each patch can be reversed without performing the reversal. It applies the six remaining patches locally to frameworks/native, hardware/motorola, hardware/google/pixel, hardware/lineage/interfaces, Dialer and Bluetooth. Do not apply a patch manually on top of a published commit.
 
-To apply all nine patches from this branch locally, use only `scout.xml` in a fresh root. In the loop above, change `in scout.xml scout_forks.xml` to `in scout.xml`. Keep the manifests and helper from the same device revision.
+To apply all twelve patches from this branch locally, use only `scout.xml` in a fresh root. In the loop above, change `in scout.xml scout_forks.xml` to `in scout.xml`. Keep the manifests and helper from the same device revision.
 
 The script checks every pinned project before switching any checkout. Local patches use detached commits and leave named branches in place. A second run rechecks the trees and skips completed work. If interrupted, fix the reported cause and rerun. The helper never contacts a Git remote. Save any work before syncing again, since sync can restore unpatched projects.
 
 ## Private inputs
 
-Supply these separately on your build host. The port never clones or pushes either repository. The revisions below identify the pair specified by the public [Scout release manifest](https://github.com/motorola-scout/android_scout_lineage_bringup/blob/8bcceeeb57d20e09dba957163dede9ac1d7223a4/manifest/scout.xml). They have not been inspected here.
+Supply these separately on your build host. The port never clones or pushes either repository. The historical base revisions below identify the pair specified by the public [Scout release manifest](https://github.com/motorola-scout/android_scout_lineage_bringup/blob/8bcceeeb57d20e09dba957163dede9ac1d7223a4/manifest/scout.xml).
 
 | Local path | Reference revision | Expected contents |
 | --- | --- | --- |
 | `device/motorola/scout-kernel` | `fee592725783e51d87832aefdd4dc6028b62cf01` | Matching kernel, boot.img, dtbo.img, dtb/*.dtb, system_dlkm.img, vendor_dlkm.img, modules/vendor_ramdisk and modules/vendor_dlkm |
 | `vendor/motorola/scout` | `bdd7b791621086b6548269ab722e94974b23e337` | Android.bp, BoardConfigVendor.mk, scout-vendor.mk, proprietary libraries, Motorola camera and audio components, firmware |
 
-Materialize Git LFS objects inside the authorized private checkouts. If your mirror preserves commit history, compare `git rev-parse HEAD` with the references above. Keep both images and their modules from the same build. The optional `device/motorola/scout/prebuilts` fallback must have the same layout. Extracting a stock boot image alone leaves out the paired kernel changes and recovery touch modules.
+For [Halcyon Liquid](LIQUID.md), provision both private `scout-extras-17.0` checkouts derived from those bases. They add `scout-liquid-kernel.mk` and `scout-liquid-vendor.mk` at their respective roots. A tree without these optional checks uses the lightweight finish. The paired kernel and vendor inputs themselves are required for any full build.
+
+Materialize Git LFS objects inside the authorized private checkouts. Record both current `git rev-parse HEAD` values privately. On mirrors that preserve history, verify each base with `git merge-base --is-ancestor <base> HEAD`. Keep both images and their modules from the same build. The optional `device/motorola/scout/prebuilts` fallback must have the same layout. Extracting a stock boot image alone leaves out the paired kernel changes and recovery touch modules.
 
 The existing `extract-files.py` and `setup-makefiles.py` rely on the Lineage extract-utils provided by Halcyon. Use extraction only for maintenance on a disposable copy of a matching stock dump. It can rearrange files and regenerate the vendor makefiles. The pinned private package contains additions beyond a stock dump. Keep any generated binaries private.
 
@@ -97,14 +103,14 @@ bash "$D/halcyon/build.sh" check
 bash "$D/halcyon/build.sh" ota
 ```
 
-For a Google apps build, use `export WITH_GMS=true OUT_DIR=out/scout-extras-gms` and repeat the checks and build. To compile the app and SystemUI before the full OTA, run the equivalent Android commands below. The middle module build is an extra diagnostic step.
+For a Google apps build, use `export WITH_GMS=true OUT_DIR=out/scout-extras-gms` and repeat the checks and build. To compile the app, SystemUI, Settings and Nest before the full OTA, run the equivalent Android commands below. The middle module build is an extra diagnostic step.
 
 ```bash
 unset WITH_ADB_INSECURE
 source build/envsetup.sh
 lunch halcyon_scout-cp2a-userdebug
 m nothing
-m ScoutExtras SystemUI
+m ScoutExtras SystemUI Settings NestQuickStep
 mka carthage
 ```
 

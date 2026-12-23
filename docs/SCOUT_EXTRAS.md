@@ -1,6 +1,6 @@
 # Scout Extras
 
-[Bring-up and sync](https://github.com/halcyon-scout/android_scout_halcyon_bringup/tree/scout-extras-17.0) · [Standalone build](HALCYON.md) · [App source](../extras) · [SystemUI changes](https://github.com/halcyon-scout/frameworks_base/compare/halcyon-17.0...d84a32c821bf2b047f1fcb4adb82cbe8d7d83e8c)
+[Bring-up and sync](https://github.com/halcyon-scout/android_scout_halcyon_bringup/tree/scout-extras-17.0) · [Standalone build](HALCYON.md) · [Halcyon Liquid](LIQUID.md) · [App source](../extras) · [SystemUI changes](https://github.com/halcyon-scout/frameworks_base/compare/halcyon-17.0...a4f9ba314e3be25b7673a1ca425c4c5f6863639c)
 
 This is a development build target for the Motorola Edge 60 Fusion (`scout`). The host tests cover source and logic. Android compilation, boot and device testing remain open. The app needs the ROM's platform signing key and matching framework. Installing a standalone APK will not provide these features.
 
@@ -10,6 +10,7 @@ After a successful test build and boot, open **Scout Extras** from the launcher 
 
 | Screen | Try this | What to expect |
 | --- | --- | --- |
+| [Halcyon Liquid](LIQUID.md) | Turn on **Use Halcyon Liquid**. Pick a tint and open Quick Settings. | A light rim and tint on supported surfaces. Tap **Current effects** to check blur availability. |
 | Dashboard | Plug in the phone and leave the panel open. | Battery level, charging state, battery temperature, net power, thermal status and active refresh rate. A positive power reading means current into the battery. It can differ from the adapter rating. |
 | Cutout alerts | Turn on alerts and receive a normal importance notification in portrait while unlocked. | A short pill shows the app name near the camera. Tap to expand the shade. Do Not Disturb, a locked screen, ongoing items, silent channels and heads-up channels suppress this extra alert. |
 | Smart charging | Pick **Hold at** between 70% and 99%, then choose **Fixed limit**, **Next alarm** or **Schedule**. | The system controller manages the limit. Next alarm uses the nine hours before an upcoming alarm. Manual windows can cross midnight and must exceed one hour. Scheduled modes allow a full top-up in the last hour. |
@@ -37,11 +38,12 @@ Turn on **Public track title** only if it is OK for someone nearby to see what i
 
 ## Build and verification
 
-Run the public tests from the device checkout with Git, Python 3.10+, a C++17 compiler and JDK 17+.
+Run the public tests from the device checkout with Git, Python 3.10+, a C++17 compiler, Make and JDK 17+.
 
 ```bash
 python3 -B halcyon/tests/test_port.py
 python3 -B halcyon/tests/test_extras.py
+python3 -B halcyon/tests/test_liquid.py
 ```
 
 The extra tests check the manifest and framework wiring. They compile the app's model and the policy extracted from the actual framework patch, then run assertions covering gesture timing, alerts, temperature parsing, charging windows, suggestion thresholds and history limits.
@@ -52,7 +54,7 @@ After [preparing the tree](HALCYON.md) and supplying the matching private inputs
 source build/envsetup.sh
 lunch halcyon_scout-cp2a-userdebug
 m nothing
-m ScoutExtras SystemUI
+m ScoutExtras SystemUI Settings NestQuickStep
 mka carthage
 ```
 
@@ -67,6 +69,6 @@ On a spare test device, verify the launch entry with `adb shell pm path org.halc
 
 ## Turn features off or return to baseline
 
-Turn off cutout alerts, double wave, the secondary clock, weather, music and learning. Stop Game focus and remove its rule under Modes if desired. Restore your previous game profiles, charging mode, clipboard notices and always-on setting. Clearing the app alone can leave system settings in effect.
+In **Halcyon Liquid**, use **Reset appearance** to clear the visual preferences. Turn off cutout alerts, double wave, the secondary clock, weather, music and learning. Stop Game focus and remove its rule under Modes if desired. Restore your previous game profiles, charging mode, clipboard notices and always-on setting. Clearing the app alone can leave system settings in effect.
 
 For a source rollback use the [baseline bring-up branch](https://github.com/halcyon-scout/android_scout_halcyon_bringup/tree/halcyon-17.0) in a separate root and output directory. Keep its device and framework pins together. This is a source rollback. No device downgrade or flashing procedure has been validated.
