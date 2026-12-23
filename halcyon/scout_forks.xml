@@ -4,11 +4,20 @@
   <remote name="scout-platform" fetch="https://github.com/halcyon-scout/" />
   <extend-project name="frameworks_base" path="frameworks/base" remote="scout-platform"
                   base-rev="1ec960b6c8df473ecae3adcb8aa5938e467c4556"
-                  revision="d84a32c821bf2b047f1fcb4adb82cbe8d7d83e8c" upstream="refs/heads/scout-extras-17.0" />
+                  revision="a4f9ba314e3be25b7673a1ca425c4c5f6863639c" upstream="refs/heads/scout-extras-17.0" />
   <extend-project name="frameworks_av" path="frameworks/av" remote="scout-platform"
                   base-rev="5cdf1cd7a8eae7761c870ad5316ffe9ee7eca72e"
                   revision="1290d8779c9ba77ef8404dd1961ef1a7e1d0c190" upstream="refs/heads/halcyon-17.0" />
   <extend-project name="hardware_mediatek" path="hardware/mediatek" remote="scout-platform"
                   base-rev="e39f198ab446b0efdc2ee513073e06ab757e3db4"
                   revision="1bd5c6142ffed2b195f2733b9a2e6461eddbbef0" upstream="refs/heads/halcyon-17.0" />
+  <extend-project name="packages_apps_Nest" path="packages/apps/Nest" remote="scout-platform"
+                  base-rev="e19c5dcefcecfc55f46e6c8f534f84cb2fba5a14"
+                  revision="8915c670d18141c44da15c0ea6fff8a63151d053" upstream="refs/heads/scout-extras-17.0" />
+  <extend-project name="packages_apps_Settings" path="packages/apps/Settings" remote="scout-platform"
+                  base-rev="b680e2e4b3af18db6b54f5249fdd0d51ac4a9153"
+                  revision="f24be77ed329a4920d69566217b59dfe213ceb19" upstream="refs/heads/scout-extras-17.0" />
+  <extend-project name="vendor_halcyon" path="vendor/halcyon" remote="scout-platform"
+                  base-rev="244e6e0b984172069feb6cab225d58b0d383198d"
+                  revision="b96439cb218016cb0c3b61bb9d214e2cc181640e" upstream="refs/heads/scout-extras-17.0" />
 </manifest>

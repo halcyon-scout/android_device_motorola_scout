@@ -39,7 +39,7 @@ def public_projects():
         pins[path] = revision
     patches = {p.stem: p for p in (HERE / "patches").glob("*.patch")}
     targets = {p: patches[p.replace("/", "_")] for p in pins if p.replace("/", "_") in patches}
-    if len(targets) != len(patches) or len(targets) != 9 or len(pins) != 12:
+    if len(targets) != len(patches) or len(targets) != 12 or len(pins) != 14:
         raise ValueError("Incomplete public project list or patch set")
     return pins, targets
 

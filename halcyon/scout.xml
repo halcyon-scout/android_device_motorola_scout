@@ -14,4 +14,6 @@
   <extend-project path="packages/apps/Dialer" name="packages_apps_Dialer" revision="95dd0844437cdfc84e36ee1c9868db1e504fc0ff" upstream="refs/heads/17.0" />
   <extend-project path="packages/modules/Bluetooth" name="packages_modules_Bluetooth" revision="4c812038808f6a2bf2c17913fd3ccb6a1436f4e1" upstream="refs/heads/17.0" />
   <extend-project path="vendor/halcyon" name="vendor_halcyon" revision="244e6e0b984172069feb6cab225d58b0d383198d" upstream="refs/heads/17.0" />
+  <extend-project path="packages/apps/Nest" name="packages_apps_Nest" revision="e19c5dcefcecfc55f46e6c8f534f84cb2fba5a14" upstream="refs/heads/17.0" />
+  <extend-project path="packages/apps/Settings" name="packages_apps_Settings" revision="b680e2e4b3af18db6b54f5249fdd0d51ac4a9153" upstream="refs/heads/17.0" />
 </manifest>
