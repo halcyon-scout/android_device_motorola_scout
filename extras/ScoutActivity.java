@@ -43,16 +43,16 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 public final class ScoutActivity extends Activity {
-    static final int HOME = 0, ALERTS = 1, CHARGE = 2, GAMES = 3, WAVE = 4, PRIVACY = 5, AOD = 6;
+    static final int HOME = 0, ALERTS = 1, CHARGE = 2, GAMES = 3, WAVE = 4, PRIVACY = 5, AOD = 6, LIQUID = 7;
     static final int INK = 0xff101619, CARD = 0xff1d272c, TEXT = 0xfff3f6f7, SUB = 0xffb8c6cc;
     static final int MINT = 0xff81e6cf, GOLD = 0xffffd296;
     static final String PREFIX = "scout_extras_";
     private static final String[] TITLES = {"Scout Extras", "Cutout alerts", "Smart charging",
-            "Game Space", "Gesture hub", "Privacy guard", "Smart AOD"};
+            "Game Space", "Gesture hub", "Privacy guard", "Smart AOD", "Halcyon Liquid"};
     private static final String[] DESCRIPTIONS = {"", "A brief alert around the camera",
             "Charge limits and overnight schedules", "Profiles, focus and offline suggestions",
             "Wave twice for a shortcut", "Recent sensor and clipboard access",
-            "Second clock, temperature and music"};
+            "Second clock, temperature and music", "Glass, colour, blur and motion"};
     private static final String[] CLOCKS = {"Off", "24-hour", "12-hour", "Spaced digits"};
     private static final String[] WAVES = {"Off", "Open notifications", "Open Quick Settings",
             "Show battery percentage"};
@@ -163,6 +163,7 @@ public final class ScoutActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(9);
         list.addView(card, lp);
+        org.halcyon.liquid.Liquid.outline(card, org.halcyon.liquid.LiquidPolicy.SETTINGS, 21);
         return card;
     }
 
@@ -236,7 +237,8 @@ public final class ScoutActivity extends Activity {
                     battery = line(header, "", 28, MINT, true);
                     metrics = line(header, "", 15, TEXT, false);
                     refresh.run();
-                    for (int i = 1; i < TITLES.length; ++i) {
+                    row(TITLES[LIQUID], DESCRIPTIONS[LIQUID], () -> show(LIQUID));
+                    for (int i = 1; i < LIQUID; ++i) {
                         final int next = i;
                         row(TITLES[i], DESCRIPTIONS[i], () -> show(next));
                     }
@@ -264,10 +266,19 @@ public final class ScoutActivity extends Activity {
                                     "com.android.settings.Settings$SystemDashboardActivity")));
                     break;
                 case AOD: ambient(); break;
+                case LIQUID: LiquidSettings.render(this); break;
             }
         } catch (RuntimeException unavailable) {
             note("This build could not load all controls. Check the matching Scout framework revision.");
         }
+    }
+
+    void refreshLiquid() {
+        int y = scroll.getScrollY();
+        show(LIQUID);
+        scroll.post(() -> {
+            if (page == LIQUID) scroll.scrollTo(0, y);
+        });
     }
 
     private void updateBattery(Intent i) {
